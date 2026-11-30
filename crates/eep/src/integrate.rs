@@ -319,37 +319,19 @@ pub(crate) fn refresh_desktop_database(dir: &Path) {
 mod tests {
     use super::*;
     use eep_core::card::datetime;
-    use eep_core::catalog::Kind;
 
     #[test]
     fn exec_lines() {
         let card = Card {
-            eep: 0,
-            id: "gimp".into(),
-            name: "GIMP".into(),
-            kind: Kind::Gui,
-            source: Default::default(),
-            from: None,
-            entry: None,
-            package: None,
-            url: None,
-            sha256: None,
-            size: None,
-            repo: None,
             channel: "c".into(),
             release: "r".into(),
             version: "3".into(),
             out: "/nix/store/yp5wq7w4b8ym5svs1fa8b5qnvn9wa9rk-gimp-3".into(),
-            exec: None,
-            desktop: None,
-            icon: None,
-            bin: vec![],
-            previous: None,
-            previous_version: None,
-            previous_release: None,
-            icon_type: None,
-            icon_data: None,
-            installed: datetime("2026-11-23T10:00:00Z").expect("date"),
+            ..Card::blank(
+                "gimp",
+                "GIMP",
+                datetime("2026-11-23T10:00:00Z").expect("date"),
+            )
         };
         let text = "[Desktop Entry]\nExec=env GDK_BACKEND=x11 gimp-3.0 %U\nName=GIMP\n";
         let out = rewrite(

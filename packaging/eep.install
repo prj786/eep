@@ -40,14 +40,16 @@ post_install() {
     # the graphics driver for Nix apps: set up now (in the background), kept
     # current every 6 h
     _q systemctl enable --now eep-driver.timer
+    # /Applications is looked at whenever something in it changes
+    _q systemctl enable --now eep-refresh.path
     _q systemctl start --no-block eep-driver.service
-    # every desktop user: the ~/Applications watcher and the update check
+    # every desktop user: the /Applications watcher and the update check
     _q systemctl --global enable eep-watch.service eep-updates.timer
     _q update-mime-database /usr/share/mime
-    echo ":: eep is installed. Every app now has a card in ~/Applications (after the"
-    echo "   next login); more come from Komble or the website. Move a card to the"
-    echo "   Trash to remove an app, restore it to bring it back. The graphics driver for them is being"
-    echo "   set up now: systemctl status eep-driver.service"
+    echo ":: eep is installed. Apps live in /Applications: every app on the computer"
+    echo "   has a card there (after the next login); more come from Komble or the"
+    echo "   website. The graphics driver for Nix apps is being set up now:"
+    echo "   systemctl status eep-driver.service"
     echo "   Log out and back in once (or: systemctl --user start eep-watch.service)."
 }
 
@@ -56,11 +58,14 @@ post_upgrade() {
     _include_add
     _q systemctl try-restart nix-daemon.service
     _q update-mime-database /usr/share/mime
+    # (new in 0.5: an upgrade from an older eep has to enable it too)
+    _q systemctl enable --now eep-refresh.path
     # A running `eep watch` restarts as the new eep by itself.
 }
 
 pre_remove() {
     _q systemctl disable --now eep-driver.timer
+    _q systemctl disable --now eep-refresh.path
     _q systemctl --global disable eep-watch.service eep-updates.timer
 }
 
@@ -68,6 +73,8 @@ post_remove() {
     _include_remove
     _q systemctl try-restart nix-daemon.service
     _q update-mime-database /usr/share/mime
-    echo ":: eep is removed. Apps it installed stay in /nix/store until"
-    echo "   nix-store --gc; /var/cache/eep and /var/lib/eep can be deleted."
+    echo ":: eep is removed. Apps it installed from the Nix cache stay in /nix/store"
+    echo "   until nix-store --gc. The apps in /Applications stay, each with its"
+    echo "   package eep-<id> (pacman -Rns eep-<id>, then delete its folder, removes"
+    echo "   one). /var/cache/eep and /var/lib/eep can be deleted."
 }

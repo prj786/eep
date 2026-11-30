@@ -1,11 +1,13 @@
 //! `eep-build index`: one release + the catalog → `index.json.zst` + icons.
+//! The Nix apps are that release's; the apps of the other sources
+//! (`arch.rs`, `appimage.rs`) are as their own places have them today.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use anyhow::{Context, Result};
-use eep_core::catalog::{self, Kind};
+use eep_core::catalog::{self, Kind, Source};
 use eep_core::index::{self, App, Index, Piece, System};
 use eep_core::listing::Entry;
 use eep_core::narinfo::NarInfo;
@@ -13,9 +15,9 @@ use eep_core::{StorePath, desktop};
 use serde_json::{Value, json};
 
 use crate::nixeval::{self, EvalApp, Runner};
-use crate::releases;
 use crate::upstream::{Located, Upstream};
 use crate::util::{par_map, write_atomic};
+use crate::{appimage, arch, releases};
 
 #[derive(Debug)]
 pub struct Opts {
@@ -25,6 +27,13 @@ pub struct Opts {
     pub dist: PathBuf,
     pub runner: Runner,
     pub cache: PathBuf,
+    /// Download packages and AppImages to read their launcher entries and
+    /// icons (what a published index needs). Off: a quick build from the
+    /// package lists, GitHub's answers and the builder's cache alone.
+    pub files: bool,
+    /// A GitHub token: asking about a hundred repositories goes past what
+    /// GitHub answers without one.
+    pub token: Option<String>,
 }
 
 pub fn run(up: &Upstream, o: &Opts) -> Result<Value> {
@@ -36,8 +45,15 @@ pub fn run(up: &Upstream, o: &Opts) -> Result<Value> {
     let (rev, released) = releases::meta(&up.http, &o.channel, &o.release)?;
     log(&format!("{} ({released}), rev {rev}", o.release));
 
+    let of = |source: Source| -> Vec<&String> {
+        cat.iter()
+            .filter(|(_, e)| e.source == source)
+            .map(|(id, _)| id)
+            .collect()
+    };
     let attrs: Vec<String> = cat
         .values()
+        .filter(|e| e.source == Source::Nix)
         .map(|e| e.attr.clone())
         .collect::<BTreeSet<_>>()
         .into_iter()
@@ -48,7 +64,7 @@ pub fn run(up: &Upstream, o: &Opts) -> Result<Value> {
 
     // Roots: every app that evaluated, plus the driver.
     let mut outs: BTreeMap<String, StorePath> = BTreeMap::new();
-    for (id, e) in &cat {
+    for (id, e) in cat.iter().filter(|(_, e)| e.source == Source::Nix) {
         if let Some(out) = ev.apps.get(&e.attr).and_then(|a| a.out.as_deref()) {
             outs.insert(id.clone(), StorePath::from_absolute(out)?);
         }
@@ -67,7 +83,7 @@ pub fn run(up: &Upstream, o: &Opts) -> Result<Value> {
     ));
 
     // Per-app records (listings and icons are the slow part: in parallel).
-    let ids: Vec<&String> = cat.keys().collect();
+    let ids = of(Source::Nix);
     let icons_dir = o.dist.join(&o.release).join("icons");
     let apps = par_map(&ids, 4, |id| {
         let e = &cat[*id];
@@ -83,11 +99,55 @@ pub fn run(up: &Upstream, o: &Opts) -> Result<Value> {
             &icons_dir,
         )
     });
-    let apps: BTreeMap<String, App> = ids
+    let mut apps: BTreeMap<String, App> = ids
         .into_iter()
         .cloned()
         .zip(apps.into_iter().collect::<Result<Vec<_>>>()?)
         .collect();
+
+    // Apps of the other sources ride along: what Arch's repositories and
+    // each AppImage's newest release have right now.
+    let arch_ids = of(Source::Arch);
+    if !arch_ids.is_empty() {
+        let repos = arch::Repos::fetch(&up.http)?;
+        let built = par_map(&arch_ids, 4, |id| {
+            let e = &cat[*id];
+            // one package that can't be read must not hold the release up:
+            // that app is out until the next build
+            arch::build_app(&up.http, &repos, &o.cache, id, e, &icons_dir, o.files).unwrap_or_else(
+                |err| {
+                    log(&format!("{id}: {err:#}"));
+                    App {
+                        name: e.name.clone(),
+                        kind: e.kind,
+                        source: Source::Arch,
+                        package: e.pkg.clone(),
+                        unavailable: Some("its package could not be read".into()),
+                        ..App::default()
+                    }
+                },
+            )
+        });
+        apps.extend(arch_ids.into_iter().cloned().zip(built));
+    }
+    let image_ids = of(Source::Appimage);
+    if !image_ids.is_empty() {
+        // GitHub not answering fails the build: yesterday's index stays,
+        // rather than one that says a hundred apps are gone
+        let built = par_map(&image_ids, 4, |id| {
+            appimage::build_app(
+                &up.http,
+                &o.cache,
+                id,
+                &cat[*id],
+                &icons_dir,
+                o.token.as_deref(),
+                o.files,
+            )
+        });
+        let built = built.into_iter().collect::<Result<Vec<_>>>()?;
+        apps.extend(image_ids.into_iter().cloned().zip(built));
+    }
 
     let driver_closure = closure_of(&driver, &infos);
     let mut pieces = BTreeMap::new();
@@ -129,6 +189,13 @@ pub fn run(up: &Upstream, o: &Opts) -> Result<Value> {
     let zst = zstd::encode_all(json_bytes.as_slice(), 19)?;
     write_atomic(&dir.join("index.json"), &json_bytes)?;
     write_atomic(&dir.join("index.json.zst"), &zst)?;
+    // and for an eep from before sources: the Nix apps, in the old format
+    let mut old = serde_json::to_vec(&idx.legacy())?;
+    old.push(b'\n');
+    write_atomic(
+        &dir.join(LEGACY_INDEX),
+        &zstd::encode_all(old.as_slice(), 19)?,
+    )?;
 
     let unavailable: BTreeMap<&str, &str> = idx
         .apps
@@ -170,16 +237,7 @@ fn build_app(
         version: ev.version.clone(),
         description: ev.description.clone(),
         homepage: ev.homepage.clone(),
-        unavailable: None,
-        out: String::new(),
-        exec: None,
-        bin: Vec::new(),
-        desktop: None,
-        icon: None,
-        icon_path: None,
-        closure: Vec::new(),
-        download: 0,
-        disk: 0,
+        ..App::default()
     };
     let Some(out) = out else {
         app.unavailable = Some(
@@ -294,7 +352,7 @@ fn build_app(
 /// Scale a big PNG icon down until it fits inside a card (some apps ship
 /// only a 1024 px icon): 256, 192, then 128 px, best compression.
 /// Deterministic: same input, same bytes.
-fn shrink_png(bytes: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn shrink_png(bytes: &[u8]) -> Option<Vec<u8>> {
     use image::codecs::png::{CompressionType, FilterType as PngFilter, PngEncoder};
     let img = image::load_from_memory_with_format(bytes, image::ImageFormat::Png).ok()?;
     let mut last = None;
@@ -313,7 +371,11 @@ fn shrink_png(bytes: &[u8]) -> Option<Vec<u8>> {
     last
 }
 
-fn pick_desktop(entries: &[String], wanted: Option<&str>, names: &[&str]) -> Option<String> {
+pub(crate) fn pick_desktop(
+    entries: &[String],
+    wanted: Option<&str>,
+    names: &[&str],
+) -> Option<String> {
     if let Some(w) = wanted {
         return entries.iter().find(|e| *e == w).cloned();
     }
@@ -445,6 +507,9 @@ fn remove_stale_icons(dir: &Path, idx: &Index) -> Result<()> {
     }
     Ok(())
 }
+
+/// The index an eep older than 0.5 is pointed at (format 0, Nix apps only).
+pub const LEGACY_INDEX: &str = "index.v0.json.zst";
 
 pub fn log(msg: &str) {
     eprintln!("eep-build: {msg}");

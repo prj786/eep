@@ -1,6 +1,6 @@
-//! The Apps place: `~/Applications` is the truth. `eep watch` (a systemd user
-//! service) follows it with inotify; `eep open` handles a double-clicked
-//! card; `eep setup` wires both into the session.
+//! The Apps place: the apps folder (`/Applications`) is the truth. `eep
+//! watch` (a systemd user service) follows it with inotify; `eep open`
+//! handles a double-clicked card; `eep setup` wires both into the session.
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, RecvTimeoutError};
@@ -31,7 +31,8 @@ pub fn watch(ctx: &Ctx) -> Result<Value> {
         | WatchMask::MOVED_TO
         | WatchMask::DELETE_SELF
         | WatchMask::MOVE_SELF;
-    // ~/Applications is made on the first run only. Later, a missing one
+    // The apps folder is made on the first run only (the package makes
+    // /Applications). Later, a missing one
     // was moved or renamed by the user: wait for it to come back (watching
     // its parent) instead of making an empty one, which would block the
     // move back and say "no apps".
@@ -127,7 +128,7 @@ pub fn watch(ctx: &Ctx) -> Result<Value> {
             eprintln!("eep: restarting as the new eep failed ({err}); going on");
         }
         if std::mem::take(&mut seen.lost_dir) && waiting.is_none() {
-            // ~/Applications went away (moved, renamed): change nothing, wait
+            // the apps folder went away (moved, renamed): change nothing, wait
             // for it to come back.
             seen.relevant = false;
             if let Some(parent) = apps.parent() {
@@ -193,7 +194,7 @@ impl Retry {
     }
 }
 
-/// The watches that aren't `~/Applications`.
+/// The watches that aren't the apps folder.
 struct Me<'a> {
     exe_wd: Option<&'a inotify::WatchDescriptor>,
     exe_name: Option<&'a std::ffi::OsStr>,
@@ -204,11 +205,11 @@ struct Me<'a> {
 /// What a batch of inotify events asked for.
 #[derive(Debug, Default)]
 struct Seen {
-    /// A card changed in ~/Applications.
+    /// A card changed in the apps folder.
     relevant: bool,
-    /// ~/Applications itself was removed or moved.
+    /// The apps folder itself was removed or moved.
     lost_dir: bool,
-    /// ~/Applications appeared again (made, or moved back).
+    /// The apps folder appeared again (made, or moved back).
     back: bool,
     /// eep's own file was replaced.
     upgraded: bool,
@@ -222,7 +223,7 @@ impl Seen {
             return;
         }
         if waiting.is_some_and(|w| *w == e.wd) {
-            return; // the parent, while waiting for ~/Applications (is_back)
+            return; // the parent, while waiting for the apps folder (is_back)
         }
         if me.entry_wds.contains(&e.wd) {
             // a launcher entry (not eep's temp files, not mimeinfo.cache)
@@ -239,7 +240,7 @@ impl Seen {
     }
 }
 
-/// An event in the parent while waiting for ~/Applications: is it the folder?
+/// An event in the parent while waiting for the apps folder: is it the folder?
 fn is_back(
     e: &EventOwned,
     waiting: Option<&inotify::WatchDescriptor>,
@@ -248,7 +249,7 @@ fn is_back(
     waiting.is_some_and(|w| *w == e.wd) && e.name.is_some() && e.name.as_deref() == apps_name
 }
 
-/// Nothing installed or found yet: making ~/Applications can't hide a move.
+/// Nothing installed or found yet: making the apps folder can't hide a move.
 fn first_run(p: &crate::paths::Paths) -> bool {
     crate::integrate::known_ids(p).is_empty() && !p.state_dir().join("found.json").exists()
 }
@@ -279,15 +280,14 @@ fn report(r: Result<Value>) -> Value {
 /// the click came through the card's handler (`ask`).
 pub fn open(ctx: &Ctx, file: &Path, ask: bool) -> Result<Value> {
     let p = &ctx.p;
-    let text =
-        std::fs::read_to_string(file).with_context(|| format!("reading {}", file.display()))?;
-    let card = Card::parse(&text)?;
+    let card = Card::parse(&cards::read_text(file)?)?;
     // The usual click: the app is installed. Nothing to bring in line and
     // no lock to wait for (another app may be downloading right now).
-    if cards::find(p, &card.id).is_some_and(|have| ops::ready(p, &have.card)) {
+    if cards::find(p, &card.id).is_some_and(|have| ops::ready(p, &have)) {
         run::run(p, &card.id, None, &[], &[])?;
         bail!("exec returned")
     }
+    // (a found app has nothing to install)
     if ask
         && !card.is_system()
         && let Some(ui) = installer()
@@ -304,16 +304,15 @@ pub fn open(ctx: &Ctx, file: &Path, ask: bool) -> Result<Value> {
         if card.is_system() {
             // another computer's app: only if this one has it too
             cards::save(p, &card, None)?;
-        } else if card.is_appimage() {
-            // An AppImage's card says where its file comes from (and, with
-            // a sha256, exactly which file): it goes into Applications and
-            // is fetched from there. Where it was unpacked on the computer
-            // it came from means nothing here.
+        } else if card.is_appimage() || card.is_arch() {
+            // A card of an app that lives in /Applications: it goes into
+            // the folder and asks for the app from there, as one a person
+            // put there does. Where it was unpacked on the computer it came
+            // from means nothing here.
             let mut fresh = card.clone();
-            if !ops::ready(p, &fresh) {
-                fresh.desktop = None;
-                fresh.icon = None;
-            }
+            fresh.out.clear();
+            fresh.desktop = None;
+            fresh.icon = None;
             cards::save(p, &fresh, None)?;
         } else {
             // A card from elsewhere (a download) is not trusted: the app
@@ -329,11 +328,14 @@ pub fn open(ctx: &Ctx, file: &Path, ask: bool) -> Result<Value> {
     if r["ok"] != true {
         return Ok(r);
     }
-    let failure = r["failed"]
-        .as_array()
-        .and_then(|a| a.iter().find(|x| x["id"] == card.id.as_str()));
-    if let Some(why) = failure.and_then(|x| x["error"].as_str()) {
-        bail!("{why}");
+    // it failed, or the person said no (a password)
+    for list in ["failed", "held"] {
+        let said = r[list]
+            .as_array()
+            .and_then(|a| a.iter().find(|x| x["id"] == card.id.as_str()));
+        if let Some(why) = said.and_then(|x| x["error"].as_str()) {
+            bail!("{why}");
+        }
     }
     if card.is_system() && cards::find(p, &card.id).is_none() {
         // a card for an app this computer doesn't have: nothing to start
@@ -341,6 +343,16 @@ pub fn open(ctx: &Ctx, file: &Path, ask: bool) -> Result<Value> {
             "{} is not on this computer (it came from another one)",
             card.name
         );
+    }
+    if card.is_arch()
+        && cards::find(p, &card.id).is_none()
+        && let Some(entry) = crate::system::entry_file(p, &card)
+    {
+        // pacman had the app itself (its card was found): its own launcher
+        // entry starts it
+        use std::os::unix::process::CommandExt;
+        let err = crate::system::gio_launch(&entry, &[]).exec();
+        return Err(err).context("starting gio launch");
     }
     run::run(p, &card.id, None, &[], &[])?;
     bail!("exec returned")

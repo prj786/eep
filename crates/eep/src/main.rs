@@ -1,5 +1,8 @@
-//! eep — apps from the Nix binary cache, the iOS way: one card per app in
-//! `~/Applications`; delete the card and the app is gone.
+//! eep — apps the macOS way: one card per app in `/Applications`; an app of
+//! Arch's repositories or an AppImage lives there in a folder of its own.
+//! Every app comes the fastest way that has it: Arch's own repositories
+//! (`pacman.rs`), its makers' AppImage (`appimage/`), the Nix binary cache
+//! (`nix.rs`).
 //!
 //! Every command prints one JSON object on stdout and exits 0 (house rule
 //! 5); failures are `{"ok":false,"error":"…"}`. The exception is `eep run`,
@@ -11,15 +14,19 @@ mod appimage;
 mod cards;
 mod driver;
 mod env;
+mod fetch;
 mod integrate;
 mod journal;
 mod nix;
 mod ops;
+mod pacman;
 mod patch;
 mod paths;
 mod run;
 mod state;
 mod system;
+#[cfg(test)]
+mod testing;
 mod watch;
 
 use std::ffi::OsString;
@@ -32,7 +39,7 @@ use serde_json::{Value, json};
 #[command(
     name = "eep",
     version,
-    about = "Apps from the Nix binary cache, one card per app"
+    about = "Apps for ewe, one card per app in /Applications"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -56,16 +63,18 @@ enum Cmd {
         #[arg(long)]
         all: bool,
     },
-    /// Install apps: fetch, add to the launcher, write the card. A found
-    /// app's id (`sys-…`) brings its card back and shows it again.
+    /// Install apps: fetch, add to the launcher, write the card — each the
+    /// way the index says it comes (pacman, an AppImage, the Nix cache).
+    /// A found app's id (`sys-…`) brings its card back and shows it again.
     Install {
         #[arg(required = true)]
         ids: Vec<String>,
         #[command(flatten)]
         fetch: FetchArgs,
     },
-    /// Remove apps (card, launcher entry, roots). Disk is freed by `eep gc`.
-    /// A found app (`sys-…`) is hidden, not uninstalled.
+    /// Remove apps (card, launcher entry, roots). Disk is freed by `eep gc`;
+    /// an app in its own folder in /Applications is removed now. A found
+    /// app (`sys-…`) is hidden, not uninstalled.
     Remove {
         #[arg(required = true)]
         ids: Vec<String>,
@@ -99,7 +108,7 @@ enum Cmd {
     Rollback { id: String },
     /// Rebuild launcher entries, icons, shims and roots from the cards.
     Repair,
-    /// Follow ~/Applications: a card copied in gets installed, a deleted one removed.
+    /// Follow /Applications: a card copied in gets installed, a deleted one removed.
     Watch,
     /// Open a card (double-click): start its app, installing it first if needed.
     Open {
@@ -109,19 +118,20 @@ enum Cmd {
         #[arg(long)]
         ask: bool,
     },
-    /// Put a card into ~/Applications and install its app (what a file
+    /// Put a card into /Applications and install its app (what a file
     /// manager's "Install" does). The app is not started.
     Add { file: std::path::PathBuf },
     /// What a card file is, and what installing it would take.
     Card { file: std::path::PathBuf },
     /// One-time per-user setup: card file type, watcher and update timer.
     Setup,
-    /// Free the disk space of removed apps (and old previous versions).
+    /// Free the disk space of removed apps (and old previous versions):
+    /// the Nix store, AppImages eep 0.4 unpacked per user.
     Gc {
         #[arg(long)]
         dry_run: bool,
     },
-    /// Check the setup (Nix, caches, driver, PATH, environment).
+    /// Check the setup (Nix, pacman, caches, driver, PATH, environment).
     Doctor {
         /// Also check one installed app.
         #[arg(long)]
@@ -259,7 +269,11 @@ fn dispatch(cmd: Cmd) -> Result<Value> {
         unreachable!("exec returned without an error");
     }
     let eep = std::env::current_exe().unwrap_or_else(|_| "eep".into());
-    let ctx = ops::Ctx { p, eep };
+    let ctx = ops::Ctx {
+        p,
+        eep,
+        pm: pacman::Pacman::from_env(),
+    };
     match cmd {
         Cmd::Index {
             cmd: IndexCmd::Update,

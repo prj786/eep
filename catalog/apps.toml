@@ -1,209 +1,1424 @@
 # The apps eep offers. One table per app; the key is eep's app id (stable,
 # never reused). Input to `eep-build index`.
 #
-#   attr    = nixpkgs attribute path (required)
-#   name    = display name (required)
-#   kind    = gui | cli | tool | system   (default gui)
-#   desktop = file name under share/applications (optional; otherwise the
-#             only .desktop file the package ships)
-#   bin     = programs put on PATH, for cli/tool apps (optional; default:
-#             the main program only)
+# Every app comes the fastest way that has it (docs/SOURCES.md):
+#
+#   source = "arch"      an app of Arch's own repositories. pacman installs
+#                        it: the system's libraries, the system's drivers,
+#                        a tenth of the download.
+#     pkg     = the package (required)
+#     desktop = its main launcher entry, when the package ships several
+#
+#   source = "appimage"  an app whose makers publish an AppImage: one file,
+#                        from the newest release of their GitHub repository.
+#     repo    = "owner/name" (required)
+#     asset   = a part of the file's name, when a release has several
+#               AppImages for one computer
+#
+#   source = "nix"       (the default) everything else, prebuilt, from the
+#                        Nix binary cache: what Arch only has in the AUR, and
+#                        command-line apps (their programs go on PATH).
+#     attr    = nixpkgs attribute path (required)
+#     kind    = gui | cli | tool | system   (default gui)
+#     desktop = file name under share/applications (optional; otherwise the
+#               only .desktop file the package ships)
+#     bin     = programs put on PATH, for cli/tool apps (optional; default:
+#               the main program only)
+#
+#   name    = display name (every app)
+#
+# An app that is in Arch's repositories is listed as `arch`; one that is not
+# and has an AppImage of its makers' as `appimage`; the rest as `nix`.
 
+# ═════════════════════════════════════════════════════════════════════════
+#  From Arch's repositories
+# ═════════════════════════════════════════════════════════════════════════
+
+# ── browsers ──────────────────────────────────────────────────────────
 [firefox]
-attr = "firefox"
+source = "arch"
+pkg = "firefox"
 name = "Firefox"
-kind = "gui"
-desktop = "firefox.desktop"
 
-[libreoffice]
-attr = "libreoffice"
-name = "LibreOffice"
-kind = "gui"
-desktop = "startcenter.desktop"
+[chromium]
+source = "arch"
+pkg = "chromium"
+name = "Chromium"
 
-[gimp]
-attr = "gimp"
-name = "GIMP"
-kind = "gui"
+[vivaldi]
+source = "arch"
+pkg = "vivaldi"
+name = "Vivaldi"
 
-[vlc]
-attr = "vlc"
-name = "VLC"
-kind = "gui"
-desktop = "vlc.desktop"
+[librewolf]
+source = "arch"
+pkg = "librewolf"
+name = "LibreWolf"
+
+[epiphany]
+source = "arch"
+pkg = "epiphany"
+name = "GNOME Web"
+
+[qutebrowser]
+source = "arch"
+pkg = "qutebrowser"
+name = "qutebrowser"
+
+[tor-browser]
+source = "arch"
+pkg = "torbrowser-launcher"
+name = "Tor Browser"
+desktop = "org.torproject.torbrowser-launcher.desktop"
+
+# ── mail & chat ───────────────────────────────────────────────────────
+[thunderbird]
+source = "arch"
+pkg = "thunderbird"
+name = "Thunderbird"
+
+[evolution]
+source = "arch"
+pkg = "evolution"
+name = "Evolution"
+
+[geary]
+source = "arch"
+pkg = "geary"
+name = "Geary"
+desktop = "org.gnome.Geary.desktop"
 
 [telegram]
-attr = "telegram-desktop"
+source = "arch"
+pkg = "telegram-desktop"
 name = "Telegram"
-kind = "gui"
 
-[vscodium]
-attr = "vscodium"
-name = "VSCodium"
-kind = "gui"
-desktop = "codium.desktop"
+[signal]
+source = "arch"
+pkg = "signal-desktop"
+name = "Signal"
 
+[element]
+source = "arch"
+pkg = "element-desktop"
+name = "Element"
+
+[discord]
+source = "arch"
+pkg = "discord"
+name = "Discord"
+
+[fractal]
+source = "arch"
+pkg = "fractal"
+name = "Fractal"
+
+[dino]
+source = "arch"
+pkg = "dino"
+name = "Dino"
+
+[mumble]
+source = "arch"
+pkg = "mumble"
+name = "Mumble"
+
+[teamspeak3]
+source = "arch"
+pkg = "teamspeak3"
+name = "TeamSpeak 3"
+
+# ── sync, sharing & remote ────────────────────────────────────────────
+[nextcloud]
+source = "arch"
+pkg = "nextcloud-client"
+name = "Nextcloud"
+
+[qbittorrent]
+source = "arch"
+pkg = "qbittorrent"
+name = "qBittorrent"
+
+[transmission]
+source = "arch"
+pkg = "transmission-gtk"
+name = "Transmission"
+
+[filezilla]
+source = "arch"
+pkg = "filezilla"
+name = "FileZilla"
+
+[remmina]
+source = "arch"
+pkg = "remmina"
+name = "Remmina"
+desktop = "org.remmina.Remmina.desktop"
+
+[kdeconnect]
+source = "arch"
+pkg = "kdeconnect"
+name = "KDE Connect"
+desktop = "org.kde.kdeconnect.app.desktop"
+
+# ── office & documents ────────────────────────────────────────────────
+[libreoffice]
+source = "arch"
+pkg = "libreoffice-fresh"
+name = "LibreOffice"
+desktop = "libreoffice-startcenter.desktop"
+
+[text-editor]
+source = "arch"
+pkg = "gnome-text-editor"
+name = "Text Editor"
+
+[obsidian]
+source = "arch"
+pkg = "obsidian"
+name = "Obsidian"
+
+[zotero]
+source = "arch"
+pkg = "zotero"
+name = "Zotero"
+
+[drawio]
+source = "arch"
+pkg = "drawio-desktop"
+name = "draw.io"
+
+[okular]
+source = "arch"
+pkg = "okular"
+name = "Okular"
+desktop = "org.kde.okular.desktop"
+
+[papers]
+source = "arch"
+pkg = "papers"
+name = "Papers"
+desktop = "org.gnome.Papers.desktop"
+
+[zathura]
+source = "arch"
+pkg = "zathura"
+name = "Zathura"
+
+[foliate]
+source = "arch"
+pkg = "foliate"
+name = "Foliate"
+
+[calibre]
+source = "arch"
+pkg = "calibre"
+name = "calibre"
+desktop = "calibre-gui.desktop"
+
+[xournalpp]
+source = "arch"
+pkg = "xournalpp"
+name = "Xournal++"
+
+[rnote]
+source = "arch"
+pkg = "rnote"
+name = "Rnote"
+
+[scribus]
+source = "arch"
+pkg = "scribus"
+name = "Scribus"
+
+[anki]
+source = "arch"
+pkg = "anki"
+name = "Anki"
+
+[gnucash]
+source = "arch"
+pkg = "gnucash"
+name = "GnuCash"
+
+# ── graphics & photo ──────────────────────────────────────────────────
+[gimp]
+source = "arch"
+pkg = "gimp"
+name = "GIMP"
+
+[inkscape]
+source = "arch"
+pkg = "inkscape"
+name = "Inkscape"
+
+[krita]
+source = "arch"
+pkg = "krita"
+name = "Krita"
+desktop = "org.kde.krita.desktop"
+
+[darktable]
+source = "arch"
+pkg = "darktable"
+name = "darktable"
+
+[rawtherapee]
+source = "arch"
+pkg = "rawtherapee"
+name = "RawTherapee"
+
+[digikam]
+source = "arch"
+pkg = "digikam"
+name = "digiKam"
+desktop = "org.kde.digikam.desktop"
+
+[gwenview]
+source = "arch"
+pkg = "gwenview"
+name = "Gwenview"
+desktop = "org.kde.gwenview.desktop"
+
+[loupe]
+source = "arch"
+pkg = "loupe"
+name = "Loupe"
+
+[eog]
+source = "arch"
+pkg = "eog"
+name = "Eye of GNOME"
+
+[pinta]
+source = "arch"
+pkg = "pinta"
+name = "Pinta"
+
+# ── audio & music ─────────────────────────────────────────────────────
+[audacity]
+source = "arch"
+pkg = "audacity"
+name = "Audacity"
+
+[ardour]
+source = "arch"
+pkg = "ardour"
+name = "Ardour"
+
+[lmms]
+source = "arch"
+pkg = "lmms"
+name = "LMMS"
+
+[musescore]
+source = "arch"
+pkg = "musescore"
+name = "MuseScore"
+
+[strawberry]
+source = "arch"
+pkg = "strawberry"
+name = "Strawberry"
+
+[elisa]
+source = "arch"
+pkg = "elisa"
+name = "Elisa"
+
+[rhythmbox]
+source = "arch"
+pkg = "rhythmbox"
+name = "Rhythmbox"
+desktop = "org.gnome.Rhythmbox3.desktop"
+
+[audacious]
+source = "arch"
+pkg = "audacious"
+name = "Audacious"
+
+[spotify]
+source = "arch"
+pkg = "spotify-launcher"
+name = "Spotify"
+
+[easyeffects]
+source = "arch"
+pkg = "easyeffects"
+name = "Easy Effects"
+
+[pavucontrol]
+source = "arch"
+pkg = "pavucontrol"
+name = "Volume Control"
+
+[picard]
+source = "arch"
+pkg = "picard"
+name = "MusicBrainz Picard"
+
+# ── video ─────────────────────────────────────────────────────────────
+[vlc]
+source = "arch"
+pkg = "vlc"
+name = "VLC"
+desktop = "vlc.desktop"
+
+[mpv]
+source = "arch"
+pkg = "mpv"
+name = "mpv"
+
+[celluloid]
+source = "arch"
+pkg = "celluloid"
+name = "Celluloid"
+
+[haruna]
+source = "arch"
+pkg = "haruna"
+name = "Haruna"
+
+[showtime]
+source = "arch"
+pkg = "showtime"
+name = "Showtime"
+
+[kodi]
+source = "arch"
+pkg = "kodi"
+name = "Kodi"
+
+[obs-studio]
+source = "arch"
+pkg = "obs-studio"
+name = "OBS Studio"
+
+[kdenlive]
+source = "arch"
+pkg = "kdenlive"
+name = "Kdenlive"
+
+[shotcut]
+source = "arch"
+pkg = "shotcut"
+name = "Shotcut"
+
+[handbrake]
+source = "arch"
+pkg = "handbrake"
+name = "HandBrake"
+
+[mkvtoolnix]
+source = "arch"
+pkg = "mkvtoolnix-gui"
+name = "MKVToolNix"
+
+[kooha]
+source = "arch"
+pkg = "kooha"
+name = "Kooha"
+
+[guvcview]
+source = "arch"
+pkg = "guvcview"
+name = "guvcview"
+
+[snapshot]
+source = "arch"
+pkg = "snapshot"
+name = "Snapshot"
+
+# ── development ───────────────────────────────────────────────────────
+[code-oss]
+source = "arch"
+pkg = "code"
+name = "Code - OSS"
+desktop = "code-oss.desktop"
+
+[zed]
+source = "arch"
+pkg = "zed"
+name = "Zed"
+
+[kate]
+source = "arch"
+pkg = "kate"
+name = "Kate"
+desktop = "org.kde.kate.desktop"
+
+[geany]
+source = "arch"
+pkg = "geany"
+name = "Geany"
+
+[emacs]
+source = "arch"
+pkg = "emacs"
+name = "Emacs"
+desktop = "emacs.desktop"
+
+[gvim]
+source = "arch"
+pkg = "gvim"
+name = "GVim"
+desktop = "gvim.desktop"
+
+[intellij-idea-oss]
+source = "arch"
+pkg = "intellij-idea-oss"
+name = "IntelliJ IDEA"
+
+[pycharm-community]
+source = "arch"
+pkg = "pycharm-community-edition"
+name = "PyCharm Community"
+
+[qtcreator]
+source = "arch"
+pkg = "qtcreator"
+name = "Qt Creator"
+
+[godot]
+source = "arch"
+pkg = "godot"
+name = "Godot"
+
+[meld]
+source = "arch"
+pkg = "meld"
+name = "Meld"
+
+[dbeaver]
+source = "arch"
+pkg = "dbeaver"
+name = "DBeaver"
+
+[sqlitebrowser]
+source = "arch"
+pkg = "sqlitebrowser"
+name = "DB Browser for SQLite"
+
+[wireshark]
+source = "arch"
+pkg = "wireshark-qt"
+name = "Wireshark"
+
+[virt-manager]
+source = "arch"
+pkg = "virt-manager"
+name = "Virtual Machine Manager"
+
+[gnome-boxes]
+source = "arch"
+pkg = "gnome-boxes"
+name = "GNOME Boxes"
+
+[virtualbox]
+source = "arch"
+pkg = "virtualbox"
+name = "VirtualBox"
+
+# ── terminals ─────────────────────────────────────────────────────────
+[ghostty]
+source = "arch"
+pkg = "ghostty"
+name = "Ghostty"
+
+[alacritty]
+source = "arch"
+pkg = "alacritty"
+name = "Alacritty"
+
+[kitty]
+source = "arch"
+pkg = "kitty"
+name = "kitty"
+desktop = "kitty.desktop"
+
+[wezterm]
+source = "arch"
+pkg = "wezterm"
+name = "WezTerm"
+
+[foot]
+source = "arch"
+pkg = "foot"
+name = "foot"
+desktop = "foot.desktop"
+
+# ── games ─────────────────────────────────────────────────────────────
+[steam]
+source = "arch"
+pkg = "steam"
+name = "Steam"
+
+[lutris]
+source = "arch"
+pkg = "lutris"
+name = "Lutris"
+desktop = "net.lutris.Lutris.desktop"
+
+[prismlauncher]
+source = "arch"
+pkg = "prismlauncher"
+name = "Prism Launcher"
+
+[retroarch]
+source = "arch"
+pkg = "retroarch"
+name = "RetroArch"
+
+[dolphin-emu]
+source = "arch"
+pkg = "dolphin-emu"
+name = "Dolphin"
+
+[ppsspp]
+source = "arch"
+pkg = "ppsspp"
+name = "PPSSPP"
+
+[mgba]
+source = "arch"
+pkg = "mgba-qt"
+name = "mGBA"
+
+[scummvm]
+source = "arch"
+pkg = "scummvm"
+name = "ScummVM"
+
+[supertuxkart]
+source = "arch"
+pkg = "supertuxkart"
+name = "SuperTuxKart"
+
+[zero-ad]
+source = "arch"
+pkg = "0ad"
+name = "0 A.D."
+
+[wesnoth]
+source = "arch"
+pkg = "wesnoth"
+name = "The Battle for Wesnoth"
+
+[luanti]
+source = "arch"
+pkg = "luanti"
+name = "Luanti"
+
+[openttd]
+source = "arch"
+pkg = "openttd"
+name = "OpenTTD"
+
+# ── 3D, CAD & science ─────────────────────────────────────────────────
+[blender]
+source = "arch"
+pkg = "blender"
+name = "Blender"
+
+[freecad]
+source = "arch"
+pkg = "freecad"
+name = "FreeCAD"
+
+[kicad]
+source = "arch"
+pkg = "kicad"
+name = "KiCad"
+desktop = "org.kicad.kicad.desktop"
+
+[librecad]
+source = "arch"
+pkg = "librecad"
+name = "LibreCAD"
+
+[openscad]
+source = "arch"
+pkg = "openscad"
+name = "OpenSCAD"
+
+[prusa-slicer]
+source = "arch"
+pkg = "prusa-slicer"
+name = "PrusaSlicer"
+desktop = "PrusaSlicer.desktop"
+
+[stellarium]
+source = "arch"
+pkg = "stellarium"
+name = "Stellarium"
+
+[geogebra]
+source = "arch"
+pkg = "geogebra"
+name = "GeoGebra"
+
+[octave]
+source = "arch"
+pkg = "octave"
+name = "GNU Octave"
+
+[qgis]
+source = "arch"
+pkg = "qgis"
+name = "QGIS"
+
+# ── utilities & system ────────────────────────────────────────────────
 [calculator]
-attr = "gnome-calculator"
+source = "arch"
+pkg = "gnome-calculator"
 name = "Calculator"
-kind = "gui"
 
-[ripgrep]
-attr = "ripgrep"
-name = "ripgrep"
-kind = "cli"
+[galculator]
+source = "arch"
+pkg = "galculator"
+name = "Galculator"
 
-[mesa-demos]
-attr = "mesa-demos"
-name = "Mesa demos"
-kind = "tool"
-bin = ["eglinfo", "glxinfo", "glxgears", "es2gears_wayland"]
+[keepassxc]
+source = "arch"
+pkg = "keepassxc"
+name = "KeePassXC"
 
-[vulkan-tools]
-attr = "vulkan-tools"
-name = "Vulkan tools"
-kind = "tool"
-bin = ["vulkaninfo", "vkcube"]
+[bitwarden]
+source = "arch"
+pkg = "bitwarden"
+name = "Bitwarden"
 
-# ── 2026-11-22: the owner's apps (free and in the cache) ─────────────────
+[gparted]
+source = "arch"
+pkg = "gparted"
+name = "GParted"
+
+[gnome-disks]
+source = "arch"
+pkg = "gnome-disk-utility"
+name = "Disks"
+desktop = "org.gnome.DiskUtility.desktop"
+
+[baobab]
+source = "arch"
+pkg = "baobab"
+name = "Disk Usage Analyzer"
+
+[gnome-system-monitor]
+source = "arch"
+pkg = "gnome-system-monitor"
+name = "System Monitor"
+desktop = "org.gnome.SystemMonitor.desktop"
+
+[mission-center]
+source = "arch"
+pkg = "mission-center"
+name = "Mission Center"
+
+[resources]
+source = "arch"
+pkg = "resources"
+name = "Resources"
+
+[cpu-x]
+source = "arch"
+pkg = "cpu-x"
+name = "CPU-X"
+
+[bleachbit]
+source = "arch"
+pkg = "bleachbit"
+name = "BleachBit"
+
+[timeshift]
+source = "arch"
+pkg = "timeshift"
+name = "Timeshift"
+
+[deja-dup]
+source = "arch"
+pkg = "deja-dup"
+name = "Déjà Dup"
+
+[flameshot]
+source = "arch"
+pkg = "flameshot"
+name = "Flameshot"
+
+[copyq]
+source = "arch"
+pkg = "copyq"
+name = "CopyQ"
+
+[font-manager]
+source = "arch"
+pkg = "font-manager"
+name = "Font Manager"
+desktop = "com.github.FontManager.FontManager.desktop"
+
+[file-roller]
+source = "arch"
+pkg = "file-roller"
+name = "File Roller"
+
+[solaar]
+source = "arch"
+pkg = "solaar"
+name = "Solaar"
+
+# ═════════════════════════════════════════════════════════════════════════
+#  AppImages
+# ═════════════════════════════════════════════════════════════════════════
+
+# ── browsers ──────────────────────────────────────────────────────────
+[zen-browser]
+source = "appimage"
+repo = "zen-browser/desktop"
+name = "Zen Browser"
+
+[helium]
+source = "appimage"
+repo = "imputnet/helium-linux"
+name = "Helium"
+
+[ungoogled-chromium]
+source = "appimage"
+repo = "ungoogled-software/ungoogled-chromium-portablelinux"
+name = "Ungoogled Chromium"
+
+# ── chat & calls ──────────────────────────────────────────────────────
+[session-messenger]
+source = "appimage"
+repo = "session-foundation/session-desktop"
+name = "Session"
+
+[simplex-chat]
+source = "appimage"
+repo = "simplex-chat/simplex-chat"
+name = "SimpleX Chat"
+
+[vesktop]
+source = "appimage"
+repo = "Vencord/Vesktop"
+name = "Vesktop"
+
+[legcord]
+source = "appimage"
+repo = "Legcord/Legcord"
+name = "Legcord"
+
+[webcord]
+source = "appimage"
+repo = "SpacingBat3/WebCord"
+name = "WebCord"
+
+[zulip]
+source = "appimage"
+repo = "zulip/zulip-desktop"
+name = "Zulip"
+
+[rocket-chat]
+source = "appimage"
+repo = "RocketChat/Rocket.Chat.Electron"
+name = "Rocket.Chat"
+
+[jitsi-meet]
+source = "appimage"
+repo = "jitsi/jitsi-meet-electron"
+name = "Jitsi Meet"
+
+[teams-for-linux]
+source = "appimage"
+repo = "IsmaelMartinez/teams-for-linux"
+name = "Teams for Linux"
+
+[caprine]
+source = "appimage"
+repo = "sindresorhus/caprine"
+name = "Caprine"
+
+[zapzap]
+source = "appimage"
+repo = "rafatosta/zapzap"
+name = "ZapZap"
+
+[whatsie]
+source = "appimage"
+repo = "keshavbhatt/whatsie"
+name = "Whatsie"
+
+[electron-mail]
+source = "appimage"
+repo = "vladimiry/ElectronMail"
+name = "ElectronMail"
+
+[ferdium]
+source = "appimage"
+repo = "ferdium/ferdium-app"
+name = "Ferdium"
+
+[rambox]
+source = "appimage"
+repo = "ramboxapp/download"
+name = "Rambox"
+
+# ── internet & sharing ────────────────────────────────────────────────
+[localsend]
+source = "appimage"
+repo = "localsend/localsend"
+name = "LocalSend"
+
+[motrix]
+source = "appimage"
+repo = "agalwood/Motrix"
+name = "Motrix"
+
+[gopeed]
+source = "appimage"
+repo = "GopeedLab/gopeed"
+name = "Gopeed"
+
+[deskreen]
+source = "appimage"
+repo = "pavlobu/deskreen"
+name = "Deskreen"
+
+[hiddify]
+source = "appimage"
+repo = "hiddify/hiddify-app"
+name = "Hiddify"
+
+[filen]
+source = "appimage"
+repo = "FilenCloudDienste/filen-desktop"
+name = "Filen"
+
+[rclone-ui]
+source = "appimage"
+repo = "rclone/rclone-ui"
+name = "Rclone UI"
+asset = "amd64.AppImage"
+
+# ── notes & office ────────────────────────────────────────────────────
+[joplin]
+source = "appimage"
+repo = "laurent22/joplin"
+name = "Joplin"
+
+[logseq]
+source = "appimage"
+repo = "logseq/logseq"
+name = "Logseq"
+
+[appflowy]
+source = "appimage"
+repo = "AppFlowy-IO/AppFlowy"
+name = "AppFlowy"
+
+# latest is often an alpha/beta build: upstream doesn't flag those prerelease
+[notesnook]
+source = "appimage"
+repo = "streetwriters/notesnook"
+name = "Notesnook"
+
+[siyuan]
+source = "appimage"
+repo = "siyuan-note/siyuan"
+name = "SiYuan"
+
+[trilium]
+source = "appimage"
+repo = "TriliumNext/Trilium"
+name = "Trilium Notes"
+
+[marktext]
+source = "appimage"
+repo = "marktext/marktext"
+name = "MarkText"
+
+[affine]
+source = "appimage"
+repo = "toeverything/AFFiNE"
+name = "AFFiNE"
+
+[saber]
+source = "appimage"
+repo = "saber-notes/saber"
+name = "Saber"
+
+[qownnotes]
+source = "appimage"
+repo = "pbek/QOwnNotes"
+name = "QOwnNotes"
+
+[tagspaces]
+source = "appimage"
+repo = "tagspaces/tagspaces"
+name = "TagSpaces"
+
+[simplenote]
+source = "appimage"
+repo = "Automattic/simplenote-electron"
+name = "Simplenote"
+
+[onlyoffice]
+source = "appimage"
+repo = "ONLYOFFICE/DesktopEditors"
+name = "ONLYOFFICE"
+
+[freeshow]
+source = "appimage"
+repo = "ChurchApps/FreeShow"
+name = "FreeShow"
+
+# ── books & documents ─────────────────────────────────────────────────
+[koodo-reader]
+source = "appimage"
+repo = "koodo-reader/koodo-reader"
+name = "Koodo Reader"
+
+[thorium-reader]
+source = "appimage"
+repo = "edrlab/thorium-reader"
+name = "Thorium Reader"
+
+[pdf4qt]
+source = "appimage"
+repo = "JakubMelka/PDF4QT"
+name = "PDF4QT"
+
+# ── productivity ──────────────────────────────────────────────────────
+[activitywatch]
+source = "appimage"
+repo = "ActivityWatch/activitywatch"
+name = "ActivityWatch"
+asset = "activitywatch-linux-x86_64.AppImage"
+
+[stretchly]
+source = "appimage"
+repo = "hovancik/stretchly"
+name = "Stretchly"
+
+[pomotroid]
+source = "appimage"
+repo = "Splode/pomotroid"
+name = "Pomotroid"
+
+[pomatez]
+source = "appimage"
+repo = "zidoro/pomatez"
+name = "Pomatez"
+asset = "linux-x86_64"
+
+[kando]
+source = "appimage"
+repo = "kando-menu/kando"
+name = "Kando"
+
+# ── finance ───────────────────────────────────────────────────────────
+[actual-budget]
+source = "appimage"
+repo = "actualbudget/actual"
+name = "Actual Budget"
+
+[trezor-suite]
+source = "appimage"
+repo = "trezor/trezor-suite"
+name = "Trezor Suite"
+
+# ── development ───────────────────────────────────────────────────────
+[vscodium]
+source = "appimage"
+repo = "VSCodium/vscodium"
+name = "VSCodium"
+
+[pulsar]
+source = "appimage"
+repo = "pulsar-edit/pulsar"
+name = "Pulsar"
+
+[heynote]
+source = "appimage"
+repo = "heyman/heynote"
+name = "Heynote"
+
+[ecode]
+source = "appimage"
+repo = "SpartanJ/ecode"
+name = "ecode"
+
+[bruno]
+source = "appimage"
+repo = "usebruno/bruno"
+name = "Bruno"
+
+[insomnia]
+source = "appimage"
+repo = "Kong/insomnia"
+name = "Insomnia"
+
+[hoppscotch]
+source = "appimage"
+repo = "hoppscotch/releases"
+name = "Hoppscotch"
+asset = "hoppscotch_linux"
+
+[mockoon]
+source = "appimage"
+repo = "mockoon/mockoon"
+name = "Mockoon"
+
+[altair-graphql]
+source = "appimage"
+repo = "altair-graphql/altair"
+name = "Altair GraphQL Client"
+
+[http-toolkit]
+source = "appimage"
+repo = "httptoolkit/httptoolkit-desktop"
+name = "HTTP Toolkit"
+
+[proxyman]
+source = "appimage"
+repo = "ProxymanApp/proxyman-windows-linux"
+name = "Proxyman"
+
+[requestly]
+source = "appimage"
+repo = "requestly/http-interceptor-desktop-app"
+name = "Requestly"
+
+[beekeeper-studio]
+source = "appimage"
+repo = "beekeeper-studio/beekeeper-studio"
+name = "Beekeeper Studio"
+
+[dbgate]
+source = "appimage"
+repo = "dbgate/dbgate"
+name = "DbGate"
+asset = "dbgate-latest"
+
+[another-redis-desktop-manager]
+source = "appimage"
+repo = "qishibo/AnotherRedisDesktopManager"
+name = "Another Redis Desktop Manager"
+
+[redis-insight]
+source = "appimage"
+repo = "redis/RedisInsight"
+name = "Redis Insight"
+
+[tiny-rdm]
+source = "appimage"
+repo = "tiny-craft/tiny-rdm"
+name = "Tiny RDM"
+
+[mqttx]
+source = "appimage"
+repo = "emqx/MQTTX"
+name = "MQTTX"
+
+[freelens]
+source = "appimage"
+repo = "freelensapp/freelens"
+name = "Freelens"
+
+[headlamp]
+source = "appimage"
+repo = "kubernetes-sigs/headlamp"
+name = "Headlamp"
+
+[sourcegit]
+source = "appimage"
+repo = "sourcegit-org/sourcegit"
+name = "SourceGit"
+
+[gittyup]
+source = "appimage"
+repo = "Murmele/Gittyup"
+name = "Gittyup"
+
+[gitify]
+source = "appimage"
+repo = "gitify-app/gitify"
+name = "Gitify"
+
+[imhex]
+source = "appimage"
+repo = "WerWolv/ImHex"
+name = "ImHex"
+
+[arduino-ide]
+source = "appimage"
+repo = "arduino/arduino-ide"
+name = "Arduino IDE"
+
+[tabby-terminal]
+source = "appimage"
+repo = "Eugeny/tabby"
+name = "Tabby"
+
+[wave-terminal]
+source = "appimage"
+repo = "wavetermdev/waveterm"
+name = "Wave Terminal"
+
+[electerm]
+source = "appimage"
+repo = "electerm/electerm"
+name = "electerm"
+asset = "x86_64.AppImage"
+
+[xpipe]
+source = "appimage"
+repo = "xpipe-io/xpipe"
+name = "XPipe"
+
+# ── AI ────────────────────────────────────────────────────────────────
+[jan]
+source = "appimage"
+repo = "janhq/jan"
+name = "Jan"
+
+[cherry-studio]
+source = "appimage"
+repo = "CherryHQ/cherry-studio"
+name = "Cherry Studio"
+
+# ── music ─────────────────────────────────────────────────────────────
+[nuclear]
+source = "appimage"
+repo = "nukeop/nuclear"
+name = "Nuclear"
+
+[spotube]
+source = "appimage"
+repo = "team-spotube/spotube"
+name = "Spotube"
+
+[pear-desktop]
+source = "appimage"
+repo = "pear-devs/pear-desktop"
+name = "Pear Desktop"
+
+[tidal-hifi]
+source = "appimage"
+repo = "Mastermindzh/tidal-hifi"
+name = "TIDAL Hi-Fi"
+
+[museeks]
+source = "appimage"
+repo = "martpie/museeks"
+name = "Museeks"
+
+[supersonic]
+source = "appimage"
+repo = "supersonic-app/supersonic"
+name = "Supersonic"
+
+# ── video & photo ─────────────────────────────────────────────────────
+[losslesscut]
+source = "appimage"
+repo = "mifi/lossless-cut"
+name = "LosslessCut"
+
+[openshot]
+source = "appimage"
+repo = "OpenShot/openshot-qt"
+name = "OpenShot"
+
+[gyroflow]
+source = "appimage"
+repo = "gyroflow/gyroflow"
+name = "Gyroflow"
+
+[open-video-downloader]
+source = "appimage"
+repo = "jely2002/youtube-dl-gui"
+name = "Open Video Downloader"
+
+[ente-photos]
+source = "appimage"
+repo = "ente/photos-desktop"
+name = "Ente Photos"
+
+# ── graphics & 3D ─────────────────────────────────────────────────────
+[blockbench]
+source = "appimage"
+repo = "JannisX11/blockbench"
+name = "Blockbench"
+
+[drawpile]
+source = "appimage"
+repo = "drawpile/Drawpile"
+name = "Drawpile"
+
+[friction]
+source = "appimage"
+repo = "friction2d/friction"
+name = "Friction"
+asset = "x86_64.AppImage"
+
+[gdevelop]
+source = "appimage"
+repo = "4ian/GDevelop"
+name = "GDevelop"
+
+[avogadro2]
+source = "appimage"
+repo = "OpenChemistry/avogadrolibs"
+name = "Avogadro 2"
+
+# ── 3D printing ───────────────────────────────────────────────────────
+[cura]
+source = "appimage"
+repo = "Ultimaker/Cura"
+name = "UltiMaker Cura"
+
+[orca-slicer]
+source = "appimage"
+repo = "OrcaSlicer/OrcaSlicer"
+name = "OrcaSlicer"
+
+[bambu-studio]
+source = "appimage"
+repo = "bambulab/BambuStudio"
+name = "Bambu Studio"
+asset = "ubu24"
+
+# a release may carry two builds (re-spin); eep takes the first listed
+[creality-print]
+source = "appimage"
+repo = "CrealityOfficial/CrealityPrint"
+name = "Creality Print"
+
+# ── games & emulation ─────────────────────────────────────────────────
+[heroic]
+source = "appimage"
+repo = "Heroic-Games-Launcher/HeroicGamesLauncher"
+name = "Heroic Games Launcher"
+
+[rpcs3]
+source = "appimage"
+repo = "RPCS3/rpcs3-binaries-linux"
+name = "RPCS3"
+
+[pcsx2]
+source = "appimage"
+repo = "PCSX2/pcsx2"
+name = "PCSX2"
+
+[flycast]
+source = "appimage"
+repo = "flyinghead/flycast"
+name = "Flycast"
+
+[emu-86box]
+source = "appimage"
+repo = "86Box/86Box"
+name = "86Box"
+
+[steam-rom-manager]
+source = "appimage"
+repo = "SteamGridDB/steam-rom-manager"
+name = "Steam ROM Manager"
+
+[r2modman]
+source = "appimage"
+repo = "ebkr/r2modmanPlus"
+name = "r2modman"
+
+[osu-lazer]
+source = "appimage"
+repo = "ppy/osu"
+name = "osu!"
+
+[protonup-qt]
+source = "appimage"
+repo = "DavidoTek/ProtonUp-Qt"
+name = "ProtonUp-Qt"
+
+[greenlight]
+source = "appimage"
+repo = "unknownskl/greenlight"
+name = "Greenlight"
+
+[sunshine]
+source = "appimage"
+repo = "SunshineStream/Sunshine"
+name = "Sunshine"
+
+# ── system & security ─────────────────────────────────────────────────
+[cryptomator]
+source = "appimage"
+repo = "cryptomator/cryptomator"
+name = "Cryptomator"
+
+[kopia-ui]
+source = "appimage"
+repo = "kopia/kopia"
+name = "KopiaUI"
+
+[winboat]
+source = "appimage"
+repo = "winboat-org/winboat"
+name = "WinBoat"
+
+# ═════════════════════════════════════════════════════════════════════════
+#  From the Nix cache
+# ═════════════════════════════════════════════════════════════════════════
+
+# ── apps Arch has only in the AUR ────────────────────────────────────────
 
 [brave]
 attr = "brave"
 name = "Brave"
 desktop = "brave-browser.desktop"
 
-[zed]
-attr = "zed-editor"
-name = "Zed"
-desktop = "dev.zed.Zed.desktop"
-
-[obs-studio]
-attr = "obs-studio"
-name = "OBS Studio"
-desktop = "com.obsproject.Studio.desktop"
-
-[nextcloud]
-attr = "nextcloud-client"
-name = "Nextcloud"
-desktop = "com.nextcloud.desktopclient.nextcloud.desktop"
-
-[mpv]
-attr = "mpv"
-name = "mpv"
-desktop = "mpv.desktop"
-
-[zathura]
-attr = "zathura"
-name = "Zathura"
-desktop = "org.pwmt.zathura.desktop"
-
-[pavucontrol]
-attr = "pavucontrol"
-name = "Volume Control"
-desktop = "org.pulseaudio.pavucontrol.desktop"
-
-[galculator]
-attr = "galculator"
-name = "Galculator"
-
-[guvcview]
-attr = "guvcview"
-name = "guvcview"
-
-[heroic]
-attr = "heroic"
-name = "Heroic Games Launcher"
-
 [bottles]
 attr = "bottles"
 name = "Bottles"
 desktop = "com.usebottles.bottles.desktop"
 
-# ── popular desktop apps ─────────────────────────────────────────────────
+[mullvad-browser]
+attr = "mullvad-browser"
+name = "Mullvad Browser"
 
-[thunderbird]
-attr = "thunderbird"
-name = "Thunderbird"
-desktop = "thunderbird.desktop"
+[freetube]
+attr = "freetube"
+name = "FreeTube"
 
-[chromium]
-attr = "chromium"
-name = "Chromium"
-desktop = "chromium-browser.desktop"
+[github-desktop]
+attr = "github-desktop"
+name = "GitHub Desktop"
 
-[inkscape]
-attr = "inkscape"
-name = "Inkscape"
-desktop = "org.inkscape.Inkscape.desktop"
+[upscayl]
+attr = "upscayl"
+name = "Upscayl"
 
-[krita]
-attr = "krita"
-name = "Krita"
-desktop = "org.kde.krita.desktop"
+[cemu]
+attr = "cemu"
+name = "Cemu"
 
-[blender]
-attr = "blender"
-name = "Blender"
-desktop = "blender.desktop"
+[meshlab]
+attr = "meshlab"
+name = "MeshLab"
 
-[audacity]
-attr = "audacity"
-name = "Audacity"
-desktop = "org.audacityteam.Audacity.desktop"
+[cheese]
+attr = "cheese"
+name = "Cheese"
 
-[kdenlive]
-attr = "kdePackages.kdenlive"
-name = "Kdenlive"
-desktop = "org.kde.kdenlive.desktop"
-
-[shotcut]
-attr = "shotcut"
-name = "Shotcut"
-
-[darktable]
-attr = "darktable"
-name = "darktable"
-desktop = "org.darktable.darktable.desktop"
-
-[handbrake]
-attr = "handbrake"
-name = "HandBrake"
-desktop = "fr.handbrake.ghb.desktop"
-
-[signal]
-attr = "signal-desktop"
-name = "Signal"
-
-[element]
-attr = "element-desktop"
-name = "Element"
-
-[keepassxc]
-attr = "keepassxc"
-name = "KeePassXC"
-desktop = "org.keepassxc.KeePassXC.desktop"
-
-[qbittorrent]
-attr = "qbittorrent"
-name = "qBittorrent"
-desktop = "org.qbittorrent.qBittorrent.desktop"
-
-[celluloid]
-attr = "celluloid"
-name = "Celluloid"
-desktop = "io.github.celluloid_player.Celluloid.desktop"
-
-[foliate]
-attr = "foliate"
-name = "Foliate"
-desktop = "com.github.johnfactotum.Foliate.desktop"
-
-[text-editor]
-attr = "gnome-text-editor"
-name = "Text Editor"
-desktop = "org.gnome.TextEditor.desktop"
+[simplescreenrecorder]
+attr = "simplescreenrecorder"
+name = "SimpleScreenRecorder"
 
 # ── command-line apps (on PATH after pacman's own, never before) ─────────
+
+[ripgrep]
+attr = "ripgrep"
+name = "ripgrep"
+kind = "cli"
 
 [btop]
 attr = "btop"
@@ -229,3 +1444,87 @@ kind = "cli"
 attr = "yt-dlp"
 name = "yt-dlp"
 kind = "cli"
+
+[fzf]
+attr = "fzf"
+name = "fzf"
+kind = "cli"
+
+[zoxide]
+attr = "zoxide"
+name = "zoxide"
+kind = "cli"
+
+[jq]
+attr = "jq"
+name = "jq"
+kind = "cli"
+
+[lazygit]
+attr = "lazygit"
+name = "lazygit"
+kind = "cli"
+
+[tealdeer]
+attr = "tealdeer"
+name = "tldr"
+kind = "cli"
+
+[dust]
+attr = "dust"
+name = "dust"
+kind = "cli"
+
+[duf]
+attr = "duf"
+name = "duf"
+kind = "cli"
+
+[hyperfine]
+attr = "hyperfine"
+name = "hyperfine"
+kind = "cli"
+
+[starship]
+attr = "starship"
+name = "Starship"
+kind = "cli"
+
+[fastfetch]
+attr = "fastfetch"
+name = "fastfetch"
+kind = "cli"
+
+[yazi]
+attr = "yazi"
+name = "Yazi"
+kind = "cli"
+
+[just]
+attr = "just"
+name = "just"
+kind = "cli"
+
+[delta]
+attr = "delta"
+name = "delta"
+kind = "cli"
+
+[bottom]
+attr = "bottom"
+name = "bottom"
+kind = "cli"
+
+# ── tools: driver checks for apps from the Nix cache ─────────────────────
+
+[mesa-demos]
+attr = "mesa-demos"
+name = "Mesa demos"
+kind = "tool"
+bin = ["eglinfo", "glxinfo", "glxgears", "es2gears_wayland"]
+
+[vulkan-tools]
+attr = "vulkan-tools"
+name = "Vulkan tools"
+kind = "tool"
+bin = ["vulkaninfo", "vkcube"]

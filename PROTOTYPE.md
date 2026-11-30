@@ -546,6 +546,77 @@ Record it honestly.
 42. **A pass that fetched nothing must not sync the store.** The crash journal's guard ran `sync -f /nix/store` at the end of every pass — on every `.desktop` change — flushing the whole filesystem under eep's lock. Only a pass that fetches opens the journal now.
 43. **A window that cannot be resized floats on Hyprland at the size of the whole screen** (GTK takes the first size the compositor offers). ewe Files' Install window is an ordinary window; ewe's `eep-install` window rule gives it its size and place.
 
+44. **pacman's `%s` is what is left to download**, not the file's size:
+    `pacman -Sp --print-format %s` says 0 for a package its cache holds. eep
+    skips those; a size check against it is only for files still to fetch.
+45. **Package signatures are files of their own** (`<package>.sig` next to
+    each package; the sync databases no longer carry them). eep downloads
+    them with the packages and the helper copies them along; a missing one
+    is pacman's to fetch.
+46. **Never `pacman -U` a user's file as root.** `LocalFileSigLevel =
+    Optional` is Arch's default: a local file needs no signature. The helper
+    takes package NAMES and copies downloaded files into pacman's cache,
+    where pacman checks them against its lists and its keyring like its own
+    downloads.
+47. **pkexec finds the action by program path and first argument**
+    (`org.freedesktop.policykit.exec.argv1`): one helper, two actions with
+    different defaults. It answers 126 when the dialog was dismissed, 127
+    when authorisation was refused or could not be asked for — neither is
+    "try again in 20 seconds".
+48. **A timer must never open a password dialog.** `eep gc` runs with nobody
+    at the keyboard: it asks `pkcheck` first (no interaction) and leaves the
+    packages as `waiting` when a question would be needed. polkit does
+    count a systemd *user* service as the person's active session (it has
+    none of its own; polkit falls back to the user's display session):
+    `pkcheck` from `systemd-run --user` answers yes for an `allow_active`
+    action here, so the timer's gc can remove.
+49. **A mirror picked per request can answer the package lists from one
+    place and "not found" for a file from another** that is a sync behind
+    (geo.mirror.pkgbuild.com). The builder takes lists and files from one
+    origin, with Arch's archive behind it; the client follows the system's
+    own mirrors in order, then the archive.
+50. **"Ask again later" is not "it has none".** GitHub answers 403/429 when
+    asked too much; read as "no release" that would publish a hundred apps
+    as gone. Only 404 means none; anything else fails the build (yesterday's
+    index stays) and, on a client, keeps what was known.
+51. **A project that uploads every build under one tag** (`latest`,
+    `continuous`) never changes its download address: an update is another
+    address *or* the same address with another sha256 (the index carries
+    GitHub's digest).
+52. **A pass never makes `~/Applications` (gotcha 37), so an install that was
+    asked for has to** — the first `eep install` of a pacman app on a new
+    home found no folder and wrote no card.
+53. **A user namespace's root is not root over the real root's files**: they
+    show as `nobody`, and no capability applies to them, so an overlay over
+    the real `/usr` can't be written to. And bubblewrap drops every
+    capability unless told (`--cap-add ALL`): a capless root can't move the
+    read-only folders Nix unpacks. `test/sandbox.sh` therefore installs a
+    whole throwaway Arch system into a folder this user owns and enters it.
+
+54. **pkexec hands the caller's umask on.** A helper that creates a file or
+    a folder without saying its mode creates it as open as the caller
+    likes: `umask 0; pkexec eep-helper remove -- x` would have made a
+    world-writable `/var/lib/eep`, and a ledger anybody can write is
+    "remove any package, no password". Every mode is said outright, the
+    ledger's folder must be root's alone (the package makes it), and what
+    is copied into pacman's cache is 0644 — a world-writable file there
+    could be swapped between pacman's check and its unpacking.
+55. **Root reading a user's folder reads through its links and waits on its
+    pipes.** The download folder handed to the helper is opened with
+    `O_NOFOLLOW | O_NONBLOCK`, must hold regular files of the caller's own,
+    and is copied up to the size the plan says and not a byte more.
+56. **`pacman -Qo` names any package a repository ever had** (upper case
+    from an old AUR package): a found card's `package` is a note, never
+    checked when the card is read — or a card eep 0.4 wrote turns into a
+    "bad card" — and checked where a package is asked for.
+57. **"Text file busy" in tests that write a program and run it.** A child
+    forked by another test's thread while this thread has the file open
+    for writing inherits that open file; running the program fails until
+    the child has started its own. Test programs are written by a child
+    process (`testing::script`), and a just-written AppImage is started
+    through `exec::spawn`, which waits it out — the builder reads four
+    AppImages at once and has the same race for real.
+
 ## 11. Reference
 
 ```sh
@@ -886,3 +957,126 @@ it for eep", then "start doing appimages same as eep apps", then "release".
   `~/Applications` cards within a minute; deleting the entries made eep retire
   the cards by itself.
 - Unit test: a marked entry beside a found app is never found.
+
+### 2026-11-30: three sources, 0.5.0-beta
+
+Owner: "now i want you to polish it. i want every apps to be installed in
+applications directory. even official arch repos and appimages. now its
+cluncky and slow, i want fast deliverable packages. we also need more eeps
+for the repo … refactor it a bit. think about the idea and how we can
+improve it."
+
+- **The idea, widened** (`docs/SOURCES.md`): one card, three ways to
+  deliver it, and the catalog names the fastest that has the app. What was
+  slow was not eep's code (every command answers in 2–90 ms) but the only
+  way an app could come: a Nix closure (GIMP 367 MB, pacman 24). On the
+  owner's machine all 71 cards were found apps — not one had come through
+  eep — and its NVIDIA card has no driver farm (RFC-010, open).
+- **`source = "arch"`** (`crates/eep/src/pacman.rs`, `crates/eep-helper`):
+  pacman installs, eep does what is around it. `pacman -Sp` plans with no
+  root; eep downloads the package files (5 at once, progress, mirrors then
+  Arch's archive, stopped by the card leaving); `pkexec eep-helper install`
+  copies them into pacman's cache and lets pacman check and install them.
+  No `-Sy`, ever; a system behind its lists is refused. The app's card is
+  its found card; a package eep installed (the helper's ledger) is removed
+  by `eep gc` once no card stands for it, in `~/Applications` or the Trash.
+  A pacman card from elsewhere installs when eep offers its package. A
+  password dialog that was closed is not opened again by the watcher.
+- **AppImages in the index**: `eep install <id>`, updates from the index
+  (sha256 included), a card that arrives is installed as the index has it.
+- **Catalog 43 → 285**: 139 from Arch's repositories, 114 AppImages (every
+  one with GitHub's digest), 32 from the Nix cache (what Arch has only in
+  the AUR, and 20 command-line apps). Researched by two Opus agents, each
+  entry checked against `pacman -Si` + the files databases, or the GitHub
+  API; the whole catalog built once with `--no-files` (every package and
+  every release found; `hexchat` is gone from nixpkgs and from the list).
+  Index format 1, 88 KB compressed; the pointer also names a format-0
+  index of the Nix apps alone (`index.v0.json.zst`), so an eep 0.4 goes on
+  working whichever is released first — tried with the installed 0.4.1
+  against the new server: 32 apps for it, 285 for the new eep.
+- **Refactor**: `ops.rs` (1,227 lines) → `ops/{install,query,update,
+  reconcile,gc,doctor}.rs`; `appimage.rs` (1,518) → `appimage/` + what the
+  builder shares in `eep-core/src/appimage.rs`; `system.rs` (1,225) →
+  `system/{mod,icons,tests}.rs`; one `fetch.rs` for downloads;
+  `Card::blank` instead of six 25-field literals; `system::Entries` (a
+  listing of every card read the launcher folders once per card).
+- **Reviewed** by two agents before the owner saw it. Security (the
+  helper): the umask and ledger-folder hole of gotcha 54 (HIGH), links,
+  pipes and growing files in the download folder (55), dependencies from
+  repositories that are not allowed — all fixed, each with a test. Rust:
+  a card that does not parse let `eep gc` uninstall its package (HIGH;
+  fixed: nothing is uninstalled on a guess), an AppImage card not yet
+  installed took its own address over the index's, a pacman refusal was
+  retried with a new password prompt, stale icons after a republish, an
+  install leaving no card — fixed. Its doubt that a timer's gc may remove
+  was checked on this machine (gotcha 48: it may).
+- **Tested**: 95 unit tests (stand-in pacman, helper, mirror, pkexec);
+  `test/sandbox.sh` — new, needs no podman — installs a throwaway Arch
+  system into a folder and runs `test/sources.sh` in it as root of a
+  bubblewrap namespace: 28 checks, all three sources for real (pacman
+  installed Galculator and 86 packages it needs from a real mirror, the
+  Trash hid it, gc removed it; Flycast's AppImage; ripgrep from
+  cache.nixos.org). Not run: the podman container tests (no podman on this
+  machine), a real polkit dialog, the full index build with every file
+  (14 GB of AppImages: the workflow's first run).
+- Not yet: Komble calling `eep install` for what it installs with pacman
+  itself; ewe Files' Install window for a pacman card (it gets
+  `installable`); a polkit rule in ewe if installs should not ask.
+
+### 2026-11-30 (later): applications live in /Applications
+
+Owner, on the first version of the above: "the design is simple.
+applications live in /Applications. libs and dependencies dont. we can
+have password for install and for removing it. but komble and eep should
+be behaving same way. in future we will have eep packages official ones
+and well polished one in komble. also if i download appimage just drag and
+dropping in /Applications should be doing same." Asked, he chose: the
+system-wide `/Applications`, PRs for eep and Komble, and a small card for
+apps pacman already had.
+
+- **An app is a folder** `/Applications/<Name>.eep/` (root's) with its
+  `card.toml` and the app's own files; a found app stays a small card file
+  beside it. The folder itself is like /tmp (sticky): anyone may drop a
+  card or an `.AppImage` there, which is a request to install; only a
+  folder root owns is ever an app.
+- **The twin package** (`crates/eep-helper/src/twin.rs`): for every app the
+  helper builds `eep-<id>`, a pacman package of nothing but symlinks from
+  `/usr/…` into the folder, depending on the app's libraries, and installs
+  it with `pacman -U`. The app is native (no sandbox, no view of its own),
+  pacman's hooks run, the libraries are protected and leave with it. The
+  first version's ledger and found-card installs are gone: an installed
+  `eep-<id>` is the record.
+- **Install**: plan and download as before (no root); then `eep-helper
+  install`: pacman fetches and checks the app's package (`-Sw`), installs
+  the dependencies (`--asdeps`), the checked file is unpacked into the
+  folder, the twin goes in; any failure undoes all of it. **AppImage**:
+  unpacked as the user, never as root; `eep-helper adopt` copies the tree
+  (plain files, folders, links; root's; no setuid) and writes the launcher
+  entry itself. **Remove**: `pacman -Rns eep-<id>`, then the folder.
+  **Refresh**: a pacman hook after every upgrade, and a path unit on
+  `/Applications`, start `eep-refresh.service`: folders whose package
+  moved are rebuilt, twins whose folder is gone are removed.
+- **Komble** (`prj786/komble-arch`, branch `feat/eep-apps`): an app eep's
+  catalog offers is installed and removed with `eep install` / `eep
+  remove`, any other AppImage with `eep add`; everything else stays
+  Komble's own. It never wraps eep in its own pkexec.
+- Built by three Opus agents against one written specification (helper,
+  client, Komble), integrated and run for real by Fable.
+- **Tested**: 123 unit tests; `test/sandbox.sh`, 28 checks, with the real
+  pacman: Galculator's files in `/Applications/Galculator.eep`,
+  `/usr/bin/galculator` a link into it, `eep-galculator` depending on
+  gtk3, every library found (`ldd`), a folder made old rebuilt by
+  `refresh`, `eep remove` taking folder, links and gtk3; a package file
+  damaged in pacman's cache refused by pacman itself ("invalid or corrupted
+  package (PGP signature)") with nothing left behind; a dropped card and a
+  dropped `.AppImage` becoming folders; Flycast's AppImage; ripgrep from
+  the Nix cache. Not run: a real polkit dialog (pkexec is stood in for),
+  the systemd units and the pacman hook (no systemd in the sandbox),
+  Komble against a real eep, the podman tests.
+- Gotchas: 58. **bsdtar under `LC_ALL=C` fails on a package with UTF-8
+  file names**: pacman and bsdtar run with `C.UTF-8`. 59. **Renaming an
+  app's folder away frees its name for an instant** in a folder anybody
+  can write to, while `/usr`'s links point at it: an update swaps the
+  folder's contents, never the folder. 60. **A dropped card has the name
+  its app's folder wants** (`GIMP.eep`): the helper moves the caller's own
+  card aside, and puts it back when the install fails.

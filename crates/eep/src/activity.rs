@@ -6,7 +6,7 @@
 //! ```json
 //! { "eep_activity": 0, "updated": 1763895000, "apps": [
 //!   { "id": "blender", "name": "Blender",
-//!     "card": "/home/you/Applications/Blender.eep",
+//!     "card": "/Applications/Blender.eep",
 //!     "what": "install", "state": "downloading",
 //!     "done": 1048576, "total": 8388608, "download": 2097152, "pid": 1234 } ] }
 //! ```
@@ -23,12 +23,21 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
-use crate::nix::Progress;
 use crate::paths::{Paths, write_quick};
 
 pub const VERSION: u32 = 0;
 /// Progress is written at most this often; a change of state always is.
 const EVERY: Duration = Duration::from_millis(200);
+
+/// How far a fetch is. `done` of `total` are bytes here so far (unpacked
+/// into the store for a Nix app, downloaded for the others), `download`
+/// the bytes the whole fetch takes off the network; 0 = not known yet.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Progress {
+    pub done: u64,
+    pub total: u64,
+    pub download: u64,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -53,7 +62,7 @@ pub enum What {
 pub struct Entry {
     pub id: String,
     pub name: String,
-    /// The app's card in `~/Applications` (an install from a store has
+    /// The app's card in the apps folder (an install from a store has
     /// none until it is done).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub card: Option<PathBuf>,
@@ -330,7 +339,7 @@ mod tests {
             (a.state, a.error.as_deref()),
             (State::Failed, Some("no connection"))
         );
-        // b's card left ~/Applications
+        // b's card left the apps folder
         act.keep_only(&BTreeSet::from(["a"]));
         assert_eq!(read(&file).len(), 1);
         // the next try starts clean

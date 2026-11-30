@@ -10,7 +10,7 @@ use std::process::Command;
 use anyhow::{Context, Result, bail};
 
 use crate::paths::Paths;
-use crate::{cards, env, nix, state};
+use crate::{appimage, cards, env, nix, state, system};
 
 pub fn run(
     p: &Paths,
@@ -19,9 +19,48 @@ pub fn run(
     extra_env: &[String],
     args: &[OsString],
 ) -> Result<()> {
+    let mut cmd = command(p, id, exec, extra_env, args)?;
+    let err = cmd.exec(); // returns only on failure
+    Err(err).with_context(|| format!("starting {}", Path::new(cmd.get_program()).display()))
+}
+
+/// What `eep run` becomes, for each kind of app.
+pub fn command(
+    p: &Paths,
+    id: &str,
+    exec: Option<&str>,
+    extra_env: &[String],
+    args: &[OsString],
+) -> Result<Command> {
     let found = cards::find(p, id)
         .with_context(|| format!("{id} is not installed (no card in {})", p.apps.display()))?;
-    let card = found.card;
+    let card = &found.card;
+    if found.bundle {
+        if exec.is_some() {
+            bail!(
+                "{} lives in {}: --exec doesn't apply",
+                card.name,
+                found.file.display()
+            );
+        }
+        if card.is_arch() {
+            // Its package's own launcher entry starts it, as a found app's.
+            if !extra_env.is_empty() {
+                bail!(
+                    "{} is from the system's repositories: --env doesn't apply",
+                    card.name
+                );
+            }
+            let entry = card
+                .entry
+                .as_ref()
+                .map(|e| p.entries.join(e))
+                .filter(|e| e.exists())
+                .with_context(|| format!("{} is not installed (no launcher entry)", card.name))?;
+            return Ok(system::gio_launch(&entry, args));
+        }
+        return appimage::command(&appimage::bundle::tree(&found), &card.name, extra_env, args);
+    }
     if card.is_system() {
         // An app found on the computer: its own launcher entry starts it.
         if exec.is_some() || !extra_env.is_empty() {
@@ -30,14 +69,22 @@ pub fn run(
                 card.name
             );
         }
-        return crate::system::launch(p, &card, args);
+        return system::launch(p, card, args);
+    }
+    if card.is_arch() {
+        bail!(
+            "{} is not installed yet (its card asks for it: eep installs it)",
+            card.name
+        );
     }
     if card.is_appimage() {
         // An AppImage decides itself what runs (its AppRun).
         if exec.is_some() {
             bail!("{} is an AppImage: --exec doesn't apply", card.name);
         }
-        return crate::appimage::run(p, &card, extra_env, args);
+        let dir = appimage::dir(p, card)
+            .with_context(|| format!("{} is not installed yet", card.name))?;
+        return appimage::command(&dir, &card.name, extra_env, args);
     }
     let out = PathBuf::from(&card.out);
     if !out.exists() {
@@ -73,6 +120,5 @@ pub fn run(
             .with_context(|| format!("--env wants VAR=value, got {kv:?}"))?;
         cmd.env(k, v);
     }
-    let err = cmd.exec(); // returns only on failure
-    Err(err).with_context(|| format!("starting {}", program.display()))
+    Ok(cmd)
 }

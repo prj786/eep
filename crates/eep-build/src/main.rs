@@ -1,9 +1,12 @@
-//! eep-build — eep's server side. Turns a nixpkgs release and the catalog
-//! into the index clients read (and, later, update patches).
+//! eep-build — eep's server side. Turns the catalog — apps from a nixpkgs
+//! release, from Arch's repositories, from AppImage releases — into the
+//! index clients read, the cards people download, and update patches.
 //!
 //! Every command prints one JSON object and exits 0 (house rule 5);
 //! failures are `{"ok":false,"error":"…"}`. Progress goes to stderr.
 
+mod appimage;
+mod arch;
 mod cards;
 mod index;
 mod nixeval;
@@ -17,14 +20,14 @@ use std::path::PathBuf;
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use eep_core::http::Http;
-use eep_core::index::{ChannelPointer, Index};
+use eep_core::index::{ChannelPointer, Index, IndexFile};
 use serde_json::{Value, json};
 
 #[derive(Parser, Debug)]
 #[command(
     name = "eep-build",
     version,
-    about = "Build eep indexes from nixpkgs releases"
+    about = "Build eep's index, cards and update patches from the catalog"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -53,6 +56,11 @@ enum Cmd {
         /// Where Nix evaluation runs: auto, native or podman.
         #[arg(long, default_value = "auto")]
         nix: String,
+        /// Don't download packages and AppImages to read their launcher
+        /// entries and icons: a quick build for trying a catalog (apps
+        /// the builder's cache doesn't know get no icon).
+        #[arg(long)]
+        no_files: bool,
     },
     /// Build update patches from release A to release B (both indexed).
     Patches {
@@ -104,9 +112,15 @@ fn run(cmd: Cmd) -> Result<Value> {
             catalog,
             dist,
             nix,
+            no_files,
         } => {
             let up = upstream::Upstream::new(Http::new(), cache.clone());
             let runner = nixeval::Runner::pick(&nix)?;
+            // a workflow's token, or a person's
+            let token = ["GITHUB_TOKEN", "GH_TOKEN"]
+                .iter()
+                .find_map(|v| std::env::var(v).ok())
+                .filter(|t| !t.is_empty());
             index::run(
                 &up,
                 &index::Opts {
@@ -116,6 +130,8 @@ fn run(cmd: Cmd) -> Result<Value> {
                     dist,
                     runner,
                     cache,
+                    files: !no_files,
+                    token,
                 },
             )
         }
@@ -149,14 +165,24 @@ fn publish(dist: &std::path::Path, release: &str) -> Result<Value> {
     let zst = std::fs::read(dist.join(&rel))
         .with_context(|| format!("no {rel} in {}; run index first", dist.display()))?;
     let idx: Index = serde_json::from_slice(&zstd::decode_all(zst.as_slice())?).context("index")?;
+    // Two indexes, one pointer: an eep from before sources follows `index`
+    // to the Nix apps in the format it knows; a newer one follows `full`.
+    let old_rel = format!("{release}/{}", index::LEGACY_INDEX);
+    let old = std::fs::read(dist.join(&old_rel))
+        .with_context(|| format!("no {old_rel} in {}; run index first", dist.display()))?;
     let ptr = ChannelPointer {
         eep_channel: 0,
         channel: idx.channel.clone(),
         release: idx.release.clone(),
         released: idx.released.clone(),
-        index: rel,
-        sha256: util::sha256_hex(&zst),
+        index: old_rel,
+        sha256: util::sha256_hex(&old),
+        full: Some(IndexFile {
+            index: rel,
+            sha256: util::sha256_hex(&zst),
+        }),
     };
+    ptr.validate()?;
     let path = dist.join("channels").join(format!("{}.json", idx.channel));
     util::write_atomic(&path, &serde_json::to_vec_pretty(&ptr)?)?;
     Ok(json!({ "ok": true, "channel": idx.channel, "release": idx.release, "pointer": path }))

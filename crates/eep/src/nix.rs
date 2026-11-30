@@ -11,6 +11,8 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
 
+use crate::activity::Progress;
+
 fn nix_store() -> Command {
     let mut c = Command::new("nix-store");
     // Keep Nix's own progress off our stdout (stdout is JSON only).
@@ -63,16 +65,6 @@ pub fn realise(out: &str, root: &Path) -> Result<()> {
         bail!("nix-store --realise {out} failed ({st})");
     }
     Ok(())
-}
-
-/// How far a fetch is. `done` of `total` are bytes unpacked into the store
-/// (what Nix counts as it copies), `download` the bytes the whole fetch
-/// takes off the network; 0 = not known yet.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Progress {
-    pub done: u64,
-    pub total: u64,
-    pub download: u64,
 }
 
 /// How often the observer of a watched fetch is called at most (and about

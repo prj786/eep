@@ -3,20 +3,24 @@
 #
 #   1. takes what is published now (the gh-pages branch, as dist/),
 #   2. finds the newest nixos-unstable release (`eep-build releases`),
-#   3. builds its index (one Nix eval, native Nix) and its cards,
+#   3. builds its index — the Nix apps of that release (one Nix eval,
+#      native Nix), the apps of Arch's repositories and the AppImages as
+#      they are today — and its cards,
 #   4. builds update patches from the release published so far,
 #   5. points channels/nixos-unstable.json at it (`eep-build publish`),
 #   6. keeps only the newest $KEEP releases and the patch sets between them,
 #   7. replaces gh-pages with ONE orphan commit (force push), so patch files
 #      (tens of MB each) never pile up in the repo's history.
 #
-# Nothing changed (same release, same catalog: indexes are byte-identical
-# on a rebuild) → nothing is pushed.
+# Nothing changed (same release, same catalog, no new package version, no
+# new AppImage release: the index is byte-identical on a rebuild) → nothing
+# is pushed.
 name: publish-index
 
 on:
   schedule:
-    - cron: "23 5 * * *"   # daily; nixos-unstable moves every one to three days
+    - cron: "23 5 * * *"   # daily; nixos-unstable moves every one to three days,
+                           # an AppImage or a package somewhere every day
   workflow_dispatch:
     inputs:
       release:
@@ -58,7 +62,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
 
       # narinfos, file listings and evals never change for a store path or a
-      # release: keep them between runs. NARs (patch building) are too big.
+      # release; what a package file or an AppImage says about its app (its
+      # launcher entry, its icon) never changes for that file: keep them
+      # between runs, so only new versions are downloaded. NARs (patch
+      # building) are too big.
       - name: Restore the builder cache
         uses: actions/cache@v4
         with:
@@ -67,6 +74,8 @@ jobs:
             ~/.cache/eep-build/ls
             ~/.cache/eep-build/files
             ~/.cache/eep-build/eval
+            ~/.cache/eep-build/arch
+            ~/.cache/eep-build/appimage
           key: eep-build-${{ github.run_id }}
           restore-keys: eep-build-
 
@@ -78,6 +87,9 @@ jobs:
         env:
           WANT_RELEASE: ${{ inputs.release }}
           WANT_FROM: ${{ inputs.from }}
+          # asking GitHub about every AppImage's newest release: far past
+          # what it answers without a token
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           b=target/release/eep-build

@@ -1,5 +1,5 @@
 [Unit]
-Description=eep: follow ~/Applications
+Description=eep: follow /Applications
 # Desktop users only, not the greeter's or other system users' sessions.
 ConditionUser=!@system
 

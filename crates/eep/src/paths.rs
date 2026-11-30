@@ -1,12 +1,31 @@
-//! Where eep keeps things. Everything is per user except the local binary
-//! cache and the driver link (see PROTOTYPE.md §5, "eep's own places").
+//! Where eep keeps things. Everything is per user except the apps folder,
+//! the local binary cache and the driver link (see PROTOTYPE.md §5, "eep's
+//! own places").
 
 use std::path::{Path, PathBuf};
 
+/// The apps folder of the computer, every user's (root's, mode 1777: anyone
+/// may put a card in, only root takes root's out). The package makes it.
+pub const SYSTEM_APPS: &str = "/Applications";
+
 #[derive(Debug, Clone)]
 pub struct Paths {
-    /// `~/Applications`: the cards (one per app; the folder is the app list).
+    /// `/Applications`: the cards and the apps that live there (one per
+    /// app; the folder is the app list). `~/Applications` for an eep that
+    /// was not installed from its package (no `/Applications`).
     pub apps: PathBuf,
+    /// `~/Applications`: the cards' folder before `/Applications`. Card
+    /// files in it move over once (`cards::migrate_old_folder`).
+    pub home_apps: PathBuf,
+    /// `/usr/share/applications`: where an app of Arch's repositories has its
+    /// launcher entry (a link into its bundle, owned by its twin package).
+    pub entries: PathBuf,
+    /// Who an app's bundle in the apps folder must belong to: root. (A test
+    /// names its own user: it can make no file of root's.)
+    pub owner: u32,
+    /// This user: a card file that names a program counts when it is
+    /// theirs (or root's) — another user's would run here as this one.
+    pub me: u32,
     /// `~/.cache/eep`: index, updates.json.
     pub cache: PathBuf,
     /// `~/.local/state/eep/roots`: GC roots, `<id>` and `<id>.prev`.
@@ -36,7 +55,18 @@ impl Paths {
         let cache = xdg("XDG_CACHE_HOME", ".cache").join("eep");
         Self {
             runtime: env_path("XDG_RUNTIME_DIR").map_or_else(|| cache.clone(), |d| d.join("eep")),
-            apps: env_path("EEP_APPS_DIR").unwrap_or_else(|| home.join("Applications")),
+            apps: env_path("EEP_APPS_DIR").unwrap_or_else(|| {
+                let system = Path::new(SYSTEM_APPS);
+                if system.is_dir() {
+                    system.to_path_buf()
+                } else {
+                    home.join("Applications")
+                }
+            }),
+            home_apps: home.join("Applications"),
+            entries: "/usr/share/applications".into(),
+            owner: 0,
+            me: my_uid(),
             cache,
             roots: xdg("XDG_STATE_HOME", ".local/state").join("eep/roots"),
             data: data_home.join("eep"),
@@ -69,6 +99,12 @@ impl Paths {
         self.data.join("shims")
     }
 
+    /// `~/.cache/eep/stage`: where an AppImage is downloaded and unpacked,
+    /// as this user, before eep's helper copies it into its bundle.
+    pub fn stage(&self) -> PathBuf {
+        self.cache.join("stage")
+    }
+
     pub fn index_file(&self) -> PathBuf {
         self.cache.join("index.json")
     }
@@ -92,6 +128,20 @@ impl Paths {
     }
 }
 
+/// The user eep runs as — the one its files are made by (the kernel says:
+/// nothing is taken from the environment).
+pub fn my_uid() -> u32 {
+    std::fs::read_to_string("/proc/self/status")
+        .ok()
+        .and_then(|s| {
+            s.lines()
+                .find_map(|l| l.strip_prefix("Uid:"))
+                .and_then(|l| l.split_whitespace().nth(1))
+                .and_then(|u| u.parse().ok())
+        })
+        .unwrap_or(u32::MAX)
+}
+
 fn env_path(var: &str) -> Option<PathBuf> {
     std::env::var_os(var)
         .filter(|v| !v.is_empty())
@@ -100,7 +150,7 @@ fn env_path(var: &str) -> Option<PathBuf> {
 }
 
 /// Write via a hidden temp file + rename in the same directory, so a
-/// watcher never sees half a file (`.Name.eep.tmp` → `Name.eep`), and
+/// watcher never sees half a file (`.Name.eep.<pid>.tmp` → `Name.eep`), and
 /// durably: the data is synced before the rename and the directory after
 /// it. Without that, a power cut soon after can leave a zero-length file
 /// (seen in the VM: an empty tmpfiles rule after an unclean power-off).
@@ -113,7 +163,10 @@ pub fn write_atomic(path: &Path, data: &[u8]) -> anyhow::Result<()> {
         .file_name()
         .context("path without a file name")?
         .to_string_lossy();
-    let tmp = dir.join(format!(".{name}.tmp"));
+    // a temp file of this eep's own: in a folder every user writes to
+    // (/Applications), another user's leftover of the same name could not
+    // be replaced
+    let tmp = dir.join(format!(".{name}.{}.tmp", std::process::id()));
     let mut f = std::fs::File::create(&tmp).with_context(|| format!("write {}", tmp.display()))?;
     f.write_all(data)
         .and_then(|()| f.sync_all())

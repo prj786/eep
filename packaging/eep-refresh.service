@@ -1,0 +1,10 @@
+[Unit]
+Description=eep: rebuild the apps in /Applications that a system upgrade moved on
+# Started by pacman after every upgrade (eep-refresh.hook): an app of the
+# repositories in /Applications is the package's own files, so it moves on
+# with the system, never behind it. It waits for the upgrade to let go of
+# pacman; one app that fails never stops the others.
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/eep/eep-helper refresh

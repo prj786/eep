@@ -1,0 +1,25 @@
+[package]
+name = "eep-helper"
+description = "eep's one root step for a user: an app goes into /Applications, or out of it"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+# Runs as root (through pkexec): as little code as it can be. No network,
+# no eep-core (which brings TLS along).
+[dependencies]
+anyhow.workspace = true
+# constants only (O_NOFOLLOW…): this crate calls no unsafe code
+libc = "0.2"
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+
+[dev-dependencies]
+# a test only: its rule for a package name must be eep's
+eep-core.workspace = true
+
+[lints]
+workspace = true

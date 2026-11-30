@@ -1,7 +1,9 @@
 //! Every app gets a card, not only eep's own: apps that were on the
 //! computer already — pacman packages, Komble's AppImages, Steam games,
 //! the user's own launcher entries, ewe's apps — are *found* and get a
-//! `source = "system"` card, so `~/Applications` is the whole app list.
+//! `source = "system"` card, so the apps folder is the whole app list. (An
+//! app in its bundle there has its card already: the launcher entry it
+//! names is claimed, and never found.)
 //!
 //! A found app is its launcher entry (`gimp.desktop`). Nothing is
 //! downloaded and nothing is uninstalled:
@@ -25,14 +27,18 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
-use eep_core::card::{self, Card, ICON_MAX, SYSTEM_PREFIX, Source};
-use eep_core::catalog::Kind;
+use eep_core::card::{self, Card, SYSTEM_PREFIX, Source};
 use eep_core::desktop;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::cards;
 use crate::paths::{Paths, write_atomic};
+
+mod icons;
+
+use icons::IconFinder;
+pub(crate) use icons::shrink;
 
 /// eep's mark on the copy that hides an app: `X-Eep-Hides=<card id>`.
 const HIDES: &str = "X-Eep-Hides";
@@ -149,7 +155,8 @@ enum Look {
     App,
     /// eep's copy hiding the app with this card id.
     Ours(String),
-    /// The launcher entry of an app eep installed from the cache.
+    /// The launcher entry of an app eep installed (from the cache, or an
+    /// AppImage in its bundle).
     EepApp,
     /// Not shown in the launcher (helper, NoDisplay, another desktop's…).
     NotApp,
@@ -221,7 +228,7 @@ struct Found {
 struct Rec {
     /// The desktop file id.
     entry: String,
-    /// Its card left `~/Applications`: eep hides the app.
+    /// Its card left the apps folder: eep hides the app.
     #[serde(default)]
     hidden: bool,
 }
@@ -259,6 +266,8 @@ enum Now {
     },
     /// An app eep installed from the cache took its place.
     Shadowed,
+    /// An app in its bundle in the apps folder stands for this entry now.
+    Bundled,
     /// Uninstalled, or no longer an app the launcher shows.
     Gone,
 }
@@ -267,9 +276,13 @@ fn now(
     p: &Paths,
     dirs: &Dirs,
     entries: &BTreeMap<String, Vec<PathBuf>>,
+    bundled: &BTreeSet<String>,
     id: &str,
     entry: &str,
 ) -> Now {
+    if bundled.contains(entry) {
+        return Now::Bundled;
+    }
     let Some(paths) = entries.get(entry) else {
         return Now::Gone;
     };
@@ -331,23 +344,19 @@ pub fn pass(p: &Paths, find: bool) -> Result<Report> {
 }
 
 pub fn pass_with(p: &Paths, dirs: &Dirs, find: bool, owners: &Owners) -> Result<Report> {
-    // No ~/Applications (moved, renamed, not made yet): change nothing, and
+    // No apps folder (moved, renamed, not made yet): change nothing, and
     // don't make it either — the user may be moving it back.
     if !p.apps.is_dir() {
         return Ok(Report::default());
     }
     let listing = cards::listing(p);
+    let bundled = cards::bundle_entries(&listing.good);
     let mut st = load(p);
     let entries = scan(dirs);
     let mut cards: BTreeMap<String, cards::Found> = BTreeMap::new();
     for f in listing.good.iter() {
         if f.card.is_system() {
-            cards
-                .entry(f.card.id.clone())
-                .or_insert_with(|| cards::Found {
-                    file: f.file.clone(),
-                    card: f.card.clone(),
-                });
+            cards.entry(f.card.id.clone()).or_insert_with(|| f.clone());
         }
     }
     let mut changed = false;
@@ -375,11 +384,12 @@ pub fn pass_with(p: &Paths, dirs: &Dirs, find: bool, owners: &Owners) -> Result<
         if st.apps.contains_key(id) {
             continue;
         }
-        let hidden = match now(p, dirs, &entries, id, entry) {
+        let hidden = match now(p, dirs, &entries, &bundled, id, entry) {
             Now::Shown(_) => false,
             Now::Hidden { .. } => true,
-            // not on this computer: leave the card alone, never adopt it
-            Now::Shadowed | Now::Gone => continue,
+            // not on this computer (or the app's bundle stands for it):
+            // leave the card alone, never adopt it
+            Now::Shadowed | Now::Bundled | Now::Gone => continue,
         };
         st.apps.insert(
             id.clone(),
@@ -400,12 +410,17 @@ pub fn pass_with(p: &Paths, dirs: &Dirs, find: bool, owners: &Owners) -> Result<
         // a card that doesn't parse (a typo, a newer format) still keeps its app
         let present = card.is_some() || listing.kept.contains(&id);
         let name = card.map_or_else(|| entry_name(&entries, &rec.entry), |f| f.card.name.clone());
-        match now(p, dirs, &entries, &id, &rec.entry) {
-            Now::Gone | Now::Shadowed => {
+        let now = now(p, dirs, &entries, &bundled, &id, &rec.entry);
+        if matches!(now, Now::Bundled) {
+            // what hid the app for this user must not hide its bundle's
+            unhide(p, dirs, &id, &rec.entry)?;
+            launchers = true;
+        }
+        match now {
+            Now::Gone | Now::Shadowed | Now::Bundled => {
                 // uninstalled (or an eep app took its place): the card goes too
                 if let Some(f) = card {
-                    std::fs::remove_file(&f.file)
-                        .with_context(|| format!("removing {}", f.file.display()))?;
+                    drop_card(&f.file)?;
                 }
                 st.apps.remove(&id);
                 report.gone.push(name);
@@ -429,8 +444,7 @@ pub fn pass_with(p: &Paths, dirs: &Dirs, find: bool, owners: &Owners) -> Result<
                 // uninstalled while hidden: eep's copy goes, and the card
                 remove_ours(&copy, &id)?;
                 if let Some(f) = card {
-                    std::fs::remove_file(&f.file)
-                        .with_context(|| format!("removing {}", f.file.display()))?;
+                    drop_card(&f.file)?;
                 }
                 st.apps.remove(&id);
                 report.gone.push(name);
@@ -468,6 +482,7 @@ pub fn pass_with(p: &Paths, dirs: &Dirs, find: bool, owners: &Owners) -> Result<
             .values()
             .map(|r| r.entry.clone())
             .chain(cards.values().filter_map(|f| f.card.entry.clone()))
+            .chain(bundled)
             .collect();
         let new: Vec<(String, PathBuf, String)> = entries
             .iter()
@@ -521,6 +536,23 @@ pub fn pass_with(p: &Paths, dirs: &Dirs, find: bool, owners: &Owners) -> Result<
         crate::integrate::refresh_desktop_database(&dirs.user);
     }
     Ok(report)
+}
+
+/// Take a found app's card out of the folder. The folder is every user's:
+/// a card another user's eep wrote is theirs to take out (the sticky folder
+/// lets only them), and their eep does — no reason to stop this pass.
+fn drop_card(file: &Path) -> Result<()> {
+    match std::fs::remove_file(file) {
+        Err(e)
+            if !matches!(
+                e.kind(),
+                std::io::ErrorKind::PermissionDenied | std::io::ErrorKind::NotFound
+            ) =>
+        {
+            Err(e).with_context(|| format!("removing {}", file.display()))
+        }
+        _ => Ok(()),
+    }
 }
 
 fn set_hidden(st: &mut Found, id: &str, hidden: bool) {
@@ -580,26 +612,10 @@ fn remove_ours(path: &Path, id: &str) -> Result<()> {
 
 // ── cards for found apps ─────────────────────────────────────────────────
 
-/// `sys-` + the desktop id in id letters: `org.gimp.GIMP.desktop` →
-/// `sys-org-gimp-gimp`. Unique among `taken`.
+/// The id of the card for the launcher entry `entry` ([`card::system_id`]),
+/// made unique among `taken`.
 fn make_id(entry: &str, taken: &BTreeSet<String>) -> String {
-    let stem = entry.strip_suffix(".desktop").unwrap_or(entry);
-    let mut slug = String::new();
-    for c in stem.chars().map(|c| c.to_ascii_lowercase()) {
-        if c.is_ascii_lowercase() || c.is_ascii_digit() {
-            slug.push(c);
-        } else if !slug.is_empty() && !slug.ends_with('-') {
-            slug.push('-');
-        }
-    }
-    let slug = slug.trim_end_matches('-');
-    let mut id = format!(
-        "{SYSTEM_PREFIX}{}",
-        if slug.is_empty() { "app" } else { slug }
-    );
-    if id.len() > 64 {
-        id = format!("{}-{:08x}", id[..55].trim_end_matches('-'), fnv(entry));
-    }
+    let id = card::system_id(entry);
     if !taken.contains(&id) {
         return id;
     }
@@ -608,12 +624,6 @@ fn make_id(entry: &str, taken: &BTreeSet<String>) -> String {
         .map(|n| format!("{base}-{n}"))
         .find(|c| !taken.contains(c))
         .unwrap_or(id)
-}
-
-fn fnv(s: &str) -> u32 {
-    s.bytes().fold(0x811c_9dc5_u32, |h, b| {
-        (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
-    })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -647,33 +657,14 @@ fn make_card(
     } else {
         ("system", None, String::new())
     };
+    let name = get("Name").unwrap_or_else(|| entry.trim_end_matches(".desktop").to_owned());
     let mut c = Card {
-        eep: card::VERSION,
-        id: id.to_owned(),
-        name: get("Name").unwrap_or_else(|| entry.trim_end_matches(".desktop").to_owned()),
-        kind: Kind::Gui,
         source: Source::System,
         from: Some(from.to_owned()),
         entry: Some(entry.to_owned()),
         package,
-        url: None,
-        sha256: None,
-        size: None,
-        repo: None,
-        channel: String::new(),
-        release: String::new(),
         version,
-        out: String::new(),
-        exec: None,
-        desktop: None,
-        icon: None,
-        bin: Vec::new(),
-        previous: None,
-        previous_version: None,
-        previous_release: None,
-        installed,
-        icon_type: None,
-        icon_data: None,
+        ..Card::blank(id, &name, installed)
     };
     if let Some(icon) = get("Icon")
         && let Some((file, bytes)) = icons.find(&icon)
@@ -710,176 +701,6 @@ pub fn pacman_owners(files: &[PathBuf]) -> HashMap<PathBuf, (String, String)> {
     out
 }
 
-/// Finds an app's icon file the way the launcher does (the freedesktop
-/// icon theme spec): the user's theme, the themes it inherits, hicolor,
-/// then pixmaps. Each theme's `index.theme` says which folders to look in,
-/// so a theme of 200,000 files costs a few `stat`s per icon, not a walk.
-/// A card carries SVG or PNG of at most [`ICON_MAX`] bytes; when the best
-/// icon is bigger, ImageMagick (an ewe dependency) makes a 256 px PNG.
-struct IconFinder<'a> {
-    dirs: &'a Dirs,
-    /// The theme chain with each theme's folders, read once.
-    chain: Option<Vec<Theme>>,
-}
-
-#[derive(Debug)]
-struct Theme {
-    /// `<base>/<theme>` for every base that has it.
-    roots: Vec<PathBuf>,
-    /// (folder, rank): SVG folders first, then bigger sizes, apps first.
-    folders: Vec<(String, u32)>,
-}
-
-impl<'a> IconFinder<'a> {
-    fn new(dirs: &'a Dirs) -> Self {
-        Self { dirs, chain: None }
-    }
-
-    fn find(&mut self, icon: &str) -> Option<(String, Vec<u8>)> {
-        let found = self.candidates(icon);
-        let fits = found.iter().find_map(|f| {
-            let ext = f.extension()?.to_str()?.to_ascii_lowercase();
-            if ext != "svg" && ext != "png" {
-                return None;
-            }
-            let bytes = std::fs::read(f).ok()?;
-            (bytes.len() <= ICON_MAX).then(|| (f.to_string_lossy().into_owned(), bytes))
-        });
-        fits.or_else(|| found.first().and_then(|f| shrink(f)))
-    }
-
-    fn candidates(&mut self, icon: &str) -> Vec<PathBuf> {
-        if icon.starts_with('/') {
-            return vec![PathBuf::from(icon)];
-        }
-        let name = icon
-            .strip_suffix(".png")
-            .or_else(|| icon.strip_suffix(".svg"))
-            .or_else(|| icon.strip_suffix(".xpm"))
-            .unwrap_or(icon);
-        if name.is_empty() || name.contains('/') {
-            return Vec::new();
-        }
-        let chain = self.chain.get_or_insert_with(|| theme_chain(self.dirs));
-        for theme in chain.iter() {
-            let mut hits: Vec<(u32, PathBuf)> = Vec::new();
-            for root in &theme.roots {
-                for (folder, rank) in &theme.folders {
-                    for ext in ["svg", "png"] {
-                        let f = root.join(folder).join(format!("{name}.{ext}"));
-                        if f.is_file() {
-                            hits.push((*rank, f));
-                        }
-                    }
-                }
-            }
-            if !hits.is_empty() {
-                // the first theme that has the icon wins (the spec)
-                hits.sort_by_key(|(r, _)| std::cmp::Reverse(*r));
-                return hits.into_iter().map(|(_, f)| f).collect();
-            }
-        }
-        self.dirs
-            .pixmaps
-            .iter()
-            .flat_map(|d| [d.join(format!("{name}.svg")), d.join(format!("{name}.png"))])
-            .filter(|f| f.is_file())
-            .collect()
-    }
-}
-
-/// The user's theme, what it inherits (breadth first), then hicolor.
-fn theme_chain(dirs: &Dirs) -> Vec<Theme> {
-    let mut names: Vec<String> = Vec::new();
-    let mut queue: std::collections::VecDeque<String> = dirs.theme.iter().cloned().collect();
-    while let Some(t) = queue.pop_front() {
-        if names.contains(&t) || names.len() >= 8 || t.contains('/') || t.starts_with('.') {
-            continue;
-        }
-        let index = dirs
-            .icons
-            .iter()
-            .find_map(|b| read(&b.join(&t).join("index.theme")));
-        if let Some(text) = &index
-            && let Some(inh) = desktop::get(text, "Icon Theme", "Inherits")
-        {
-            queue.extend(
-                inh.split(',')
-                    .map(|s| s.trim().to_owned())
-                    .filter(|s| !s.is_empty()),
-            );
-        }
-        names.push(t);
-    }
-    names.retain(|n| n != "hicolor");
-    names.push("hicolor".into());
-    names
-        .into_iter()
-        .filter_map(|t| {
-            let roots: Vec<PathBuf> = dirs
-                .icons
-                .iter()
-                .map(|b| b.join(&t))
-                .filter(|r| r.is_dir())
-                .collect();
-            let index = roots.iter().find_map(|r| read(&r.join("index.theme")));
-            let folders = match index {
-                Some(text) => theme_folders(&text),
-                // hicolor without an index (a bare test tree): its usual app folders
-                None if t == "hicolor" => std::iter::once(("scalable/apps".to_owned(), u32::MAX))
-                    .chain([512, 256, 128, 64, 48].map(|s| (format!("{s}x{s}/apps"), s * 2)))
-                    .collect(),
-                None => Vec::new(),
-            };
-            (!roots.is_empty() && !folders.is_empty()).then_some(Theme { roots, folders })
-        })
-        .collect()
-}
-
-/// `Directories=` of an `index.theme`, ranked: scalable first, then by
-/// size; an `Applications` folder above any other of the same kind.
-fn theme_folders(index: &str) -> Vec<(String, u32)> {
-    let list = desktop::get(index, "Icon Theme", "Directories").unwrap_or_default();
-    let scaled = desktop::get(index, "Icon Theme", "ScaledDirectories").unwrap_or_default();
-    let mut out: Vec<(String, u32)> = list
-        .split(',')
-        .chain(scaled.split(','))
-        .map(str::trim)
-        .filter(|d| !d.is_empty() && !d.contains("..") && !d.starts_with('/'))
-        .map(|d| {
-            let get = |k: &str| desktop::get(index, d, k);
-            let size: u32 = get("Size").and_then(|s| s.parse().ok()).unwrap_or(0);
-            let scale: u32 = get("Scale")
-                .and_then(|s| s.parse().ok())
-                .unwrap_or(1)
-                .max(1);
-            let apps = u32::from(get("Context").as_deref() == Some("Applications"));
-            let base = if get("Type").as_deref() == Some("Scalable") {
-                1 << 20
-            } else {
-                size.saturating_mul(scale).min((1 << 19) - 1)
-            };
-            (d.to_owned(), base * 2 + apps)
-        })
-        .collect();
-    out.dedup_by(|a, b| a.0 == b.0);
-    out
-}
-
-/// Too big for a card: a 256 px PNG through ImageMagick, if it is there.
-pub(crate) fn shrink(f: &Path) -> Option<(String, Vec<u8>)> {
-    let o = std::process::Command::new("magick")
-        .args(["-background", "none", "-density", "192"])
-        .arg(f)
-        .args(["-resize", "256x256>", "-strip", "png:-"])
-        .stdin(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .output()
-        .ok()?;
-    (o.status.success() && !o.stdout.is_empty() && o.stdout.len() <= ICON_MAX)
-        .then(|| ("icon.png".to_owned(), o.stdout))
-}
-
 // ── single apps: eep remove / install / run on a found app ───────────────
 
 /// `eep remove sys-…`: the card goes, the app is hidden.
@@ -904,7 +725,7 @@ pub fn show(p: &Paths, id: &str, find: bool) -> Result<Value> {
         bail!("no app {id:?} on this computer");
     };
     let entries = scan(&dirs);
-    let path = match now(p, &dirs, &entries, id, &rec.entry) {
+    let path = match now(p, &dirs, &entries, &BTreeSet::new(), id, &rec.entry) {
         Now::Shown(path) => path,
         Now::Hidden {
             source: Some(src), ..
@@ -933,25 +754,49 @@ pub fn show(p: &Paths, id: &str, find: bool) -> Result<Value> {
     Ok(json!({ "id": id, "card": file, "shown": r.shown }))
 }
 
-/// The launcher entry a found app starts from: the first in line that is
-/// not eep's hiding copy (the user's own file put aside counts).
-pub fn entry_file(p: &Paths, card: &Card) -> Option<PathBuf> {
-    let entry = card.entry.as_deref()?;
-    let dirs = Dirs::from_env(p);
-    let mut paths = scan(&dirs).remove(entry)?;
-    let stash = p.hidden().join(entry);
-    if stash.is_file() {
-        paths.insert(0, stash);
-    }
-    paths
-        .into_iter()
-        .find(|f| read(f).is_some_and(|t| desktop::get(&t, "Desktop Entry", HIDES).is_none()))
+/// The launcher entries on this computer, read once (a listing of every
+/// card asks about each one).
+#[derive(Debug)]
+pub struct Entries {
+    files: BTreeMap<String, Vec<PathBuf>>,
+    hidden: PathBuf,
 }
 
-/// Start a found app (`eep run`, `eep open`): GIO launches its entry, field
-/// codes, D-Bus activation and terminal apps included.
-pub fn launch(p: &Paths, card: &Card, args: &[std::ffi::OsString]) -> Result<()> {
-    use std::os::unix::process::CommandExt;
+impl Entries {
+    pub fn scan(p: &Paths) -> Self {
+        Self {
+            files: scan(&Dirs::from_env(p)),
+            hidden: p.hidden(),
+        }
+    }
+
+    /// The launcher entry a found app starts from: the first in line that
+    /// is not eep's hiding copy (the user's own file put aside counts).
+    pub fn file(&self, card: &Card) -> Option<PathBuf> {
+        let entry = card.entry.as_deref()?;
+        let mut paths = self.files.get(entry)?.clone();
+        let stash = self.hidden.join(entry);
+        if stash.is_file() {
+            paths.insert(0, stash);
+        }
+        paths
+            .into_iter()
+            .find(|f| read(f).is_some_and(|t| desktop::get(&t, "Desktop Entry", HIDES).is_none()))
+    }
+}
+
+/// [`Entries::file`] for one card.
+pub fn entry_file(p: &Paths, card: &Card) -> Option<PathBuf> {
+    card.entry.as_ref()?;
+    Entries::scan(p).file(card)
+}
+
+/// Start a found app (`eep run`, `eep open`): what runs it.
+pub fn launch(
+    p: &Paths,
+    card: &Card,
+    args: &[std::ffi::OsString],
+) -> Result<std::process::Command> {
     let file = entry_file(p, card).with_context(|| {
         format!(
             "{} is not on this computer (no launcher entry {})",
@@ -959,267 +804,16 @@ pub fn launch(p: &Paths, card: &Card, args: &[std::ffi::OsString]) -> Result<()>
             card.entry.as_deref().unwrap_or("?")
         )
     })?;
-    let err = std::process::Command::new("gio")
-        .arg("launch")
-        .arg(&file)
-        .args(args)
-        .exec();
-    Err(err).context("starting gio launch")
+    Ok(gio_launch(&file, args))
+}
+
+/// GIO launches a launcher entry: field codes, D-Bus activation and
+/// terminal apps included.
+pub fn gio_launch(entry: &Path, args: &[std::ffi::OsString]) -> std::process::Command {
+    let mut cmd = std::process::Command::new("gio");
+    cmd.arg("launch").arg(entry).args(args);
+    cmd
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// A throwaway tree: a home and a /usr/share, removed on drop.
-    struct T {
-        root: PathBuf,
-        p: Paths,
-        dirs: Dirs,
-    }
-
-    impl Drop for T {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.root);
-        }
-    }
-
-    fn setup(name: &str) -> T {
-        let root = std::env::temp_dir().join(format!("eep-system-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        let r = root.as_path();
-        let p = Paths {
-            apps: r.join("home/Applications"),
-            cache: r.join("home/.cache/eep"),
-            roots: r.join("home/.local/state/eep/roots"),
-            data: r.join("home/.local/share/eep"),
-            launchers: r.join("home/.local/share/applications"),
-            config: r.join("home/.config/eep"),
-            local_cache: r.join("var/cache/eep/local"),
-            driver_farm: r.join("var/lib/eep/opengl-driver"),
-            runtime: r.join("run/eep"),
-        };
-        let dirs = Dirs {
-            user: p.launchers.clone(),
-            system: vec![r.join("usr/share/applications")],
-            icons: vec![r.join("usr/share/icons")],
-            pixmaps: vec![r.join("usr/share/pixmaps")],
-            theme: None,
-        };
-        for d in [&p.apps, &dirs.user, &dirs.system[0]] {
-            std::fs::create_dir_all(d).expect("mkdir");
-        }
-        T { root, p, dirs }
-    }
-
-    fn entry(name: &str, extra: &str) -> String {
-        format!("[Desktop Entry]\nType=Application\nName={name}\nExec={name} %U\nIcon=app\n{extra}")
-    }
-
-    fn no_owners(_: &[PathBuf]) -> HashMap<PathBuf, (String, String)> {
-        HashMap::new()
-    }
-
-    fn owners(files: &[PathBuf]) -> HashMap<PathBuf, (String, String)> {
-        files
-            .iter()
-            .map(|f| (f.clone(), ("gimp".to_owned(), "3.2.8-1".to_owned())))
-            .collect()
-    }
-
-    fn cards_of(t: &T) -> Vec<Card> {
-        cards::all(&t.p).0.into_iter().map(|f| f.card).collect()
-    }
-
-    /// Desktop ids the launcher shows.
-    fn shown(t: &T) -> Vec<String> {
-        scan(&t.dirs)
-            .into_iter()
-            .filter(|(_, paths)| read(&paths[0]).is_some_and(|x| look(&x, &t.dirs) == Look::App))
-            .map(|(e, _)| e)
-            .collect()
-    }
-
-    fn run(t: &T, o: &Owners) -> Report {
-        pass_with(&t.p, &t.dirs, true, o).expect("pass")
-    }
-
-    #[test]
-    fn finds_hides_shows_and_forgets() {
-        let t = setup("cycle");
-        let sys = t.dirs.system[0].join("gimp.desktop");
-        std::fs::write(&sys, entry("GIMP", "")).expect("write");
-        let helper = entry("Helper", "NoDisplay=true\n");
-        std::fs::write(t.dirs.system[0].join("helper.desktop"), helper).expect("write");
-        let gone = entry("Broken", "TryExec=/nonexistent/AppRun\n");
-        std::fs::write(t.dirs.system[0].join("broken.desktop"), gone).expect("write");
-        // another app's entry (ewe Mobile's phone apps): shown, never a card
-        let phone = entry("WhatsApp", "X-Eep-Skip=true\n");
-        std::fs::write(
-            t.dirs.user.join("ewe-mobile-app-com.whatsapp.desktop"),
-            phone,
-        )
-        .expect("write");
-        let icon = t.dirs.icons[0].join("hicolor/scalable/apps/app.svg");
-        std::fs::create_dir_all(icon.parent().expect("dir")).expect("mkdir");
-        std::fs::write(&icon, "<svg/>").expect("icon");
-
-        assert_eq!(run(&t, &owners).found, vec!["GIMP"]);
-        let c = cards_of(&t).remove(0);
-        assert_eq!(c.id, "sys-gimp");
-        assert_eq!(c.source, Source::System);
-        assert_eq!(c.package.as_deref(), Some("gimp"));
-        assert_eq!(c.version, "3.2.8-1");
-        assert_eq!(c.icon_type.as_deref(), Some("image/svg+xml"));
-        assert!(t.p.apps.join("GIMP.eep").is_file());
-        assert!(run(&t, &owners).is_empty(), "a second pass changes nothing");
-
-        // the card goes to the Trash: the app leaves the launcher, its
-        // entry still opens files (NoDisplay, not Hidden)
-        std::fs::remove_file(t.p.apps.join("GIMP.eep")).expect("rm");
-        assert_eq!(run(&t, &owners).hidden, vec!["GIMP"]);
-        assert!(shown(&t).is_empty());
-        let copy = std::fs::read_to_string(t.dirs.user.join("gimp.desktop")).expect("copy");
-        assert!(copy.contains("NoDisplay=true") && copy.contains("X-Eep-Hides=sys-gimp"));
-        assert!(copy.contains("Exec=GIMP %U"));
-        assert!(run(&t, &owners).is_empty(), "not found again");
-        assert!(cards_of(&t).is_empty());
-
-        // restored: shown again, eep's copy gone
-        std::fs::write(t.p.apps.join("GIMP.eep"), c.to_toml()).expect("restore");
-        assert_eq!(run(&t, &owners).shown, vec!["GIMP"]);
-        assert!(!t.dirs.user.join("gimp.desktop").exists());
-        assert_eq!(shown(&t), vec!["gimp.desktop"]);
-
-        // uninstalled: the card goes
-        std::fs::remove_file(&sys).expect("rm");
-        assert_eq!(run(&t, &owners).gone, vec!["GIMP"]);
-        assert!(cards_of(&t).is_empty());
-    }
-
-    #[test]
-    fn the_users_own_entry_comes_back_byte_for_byte() {
-        let t = setup("own");
-        let mine = t.dirs.user.join("Dota 2.desktop");
-        let original = "[Desktop Entry]\r\nType=Application\r\nName=Dota 2\r\nExec=steam steam://rungameid/570\r\n# my note\r\n";
-        std::fs::write(&mine, original).expect("write");
-        assert_eq!(run(&t, &no_owners).found, vec!["Dota 2"]);
-        let c = cards_of(&t).remove(0);
-        assert_eq!(c.id, "sys-dota-2");
-        assert_eq!(c.from.as_deref(), Some("steam"));
-
-        std::fs::remove_file(t.p.apps.join("Dota 2.eep")).expect("rm");
-        assert_eq!(run(&t, &no_owners).hidden, vec!["Dota 2"]);
-        assert!(shown(&t).is_empty());
-        let stash = std::fs::read_to_string(t.p.hidden().join("Dota 2.desktop")).expect("stash");
-        assert_eq!(stash, original);
-        // a lost found.json: eep's mark still knows the app is hidden
-        std::fs::remove_file(found_file(&t.p)).expect("rm");
-        assert!(run(&t, &no_owners).is_empty());
-        assert!(shown(&t).is_empty());
-
-        std::fs::write(t.p.apps.join("Dota 2.eep"), c.to_toml()).expect("restore");
-        assert_eq!(run(&t, &no_owners).shown, vec!["Dota 2"]);
-        assert_eq!(std::fs::read_to_string(&mine).expect("back"), original);
-        assert!(!t.p.hidden().join("Dota 2.desktop").exists());
-    }
-
-    #[test]
-    fn an_eep_app_takes_the_place_of_a_found_one() {
-        let t = setup("shadow");
-        std::fs::write(t.dirs.system[0].join("gimp.desktop"), entry("GIMP", "")).expect("write");
-        run(&t, &no_owners);
-        assert_eq!(cards_of(&t).len(), 1);
-        // eep installs GIMP from the cache under the same desktop id
-        let eep_entry = entry("GIMP", "X-Eep-Id=gimp\n");
-        std::fs::write(t.dirs.user.join("gimp.desktop"), eep_entry).expect("write");
-        assert_eq!(run(&t, &no_owners).gone, vec!["GIMP"]);
-        assert!(cards_of(&t).is_empty());
-    }
-
-    #[test]
-    fn a_package_update_while_hidden_stays_hidden() {
-        let t = setup("update");
-        let sys = t.dirs.system[0].join("vlc.desktop");
-        std::fs::write(&sys, entry("VLC", "")).expect("write");
-        run(&t, &no_owners);
-        std::fs::remove_file(t.p.apps.join("VLC.eep")).expect("rm");
-        run(&t, &no_owners);
-        // pacman writes a new entry (a later mtime)
-        std::thread::sleep(std::time::Duration::from_millis(20));
-        std::fs::write(&sys, entry("VLC", "Comment=new\n")).expect("write");
-        run(&t, &no_owners);
-        let copy = std::fs::read_to_string(t.dirs.user.join("vlc.desktop")).expect("copy");
-        assert!(copy.contains("Comment=new") && copy.contains("NoDisplay=true"));
-        assert!(shown(&t).is_empty());
-        // uninstalled while hidden: eep's copy goes too
-        std::fs::remove_file(&sys).expect("rm");
-        assert_eq!(run(&t, &no_owners).gone, vec!["VLC"]);
-        assert!(!t.dirs.user.join("vlc.desktop").exists());
-    }
-
-    #[test]
-    fn foreign_cards_are_left_alone() {
-        let t = setup("foreign");
-        let c = Card::parse(
-            "eep = 0\nid = \"sys-zed\"\nname = \"Zed\"\nsource = \"system\"\n\
-             entry = \"dev.zed.Zed.desktop\"\ninstalled = 2026-11-23T10:00:00Z\n",
-        )
-        .expect("card");
-        std::fs::write(t.p.apps.join("Zed.eep"), c.to_toml()).expect("write");
-        assert!(run(&t, &no_owners).is_empty());
-        assert!(t.p.apps.join("Zed.eep").is_file());
-    }
-
-    #[test]
-    fn someone_elses_entry_is_never_deleted() {
-        let t = setup("others");
-        let theirs = t.dirs.user.join("x.desktop");
-        std::fs::write(&theirs, entry("X", "NoDisplay=true\n")).expect("write");
-        assert!(remove_ours(&theirs, "sys-x").is_ok());
-        assert!(theirs.is_file());
-        assert!(unhide(&t.p, &t.dirs, "sys-x", "x.desktop").is_ok());
-        assert!(theirs.is_file());
-    }
-
-    #[test]
-    fn a_broken_card_or_a_moved_folder_hides_nothing() {
-        let t = setup("broken");
-        std::fs::write(t.dirs.system[0].join("vlc.desktop"), entry("VLC", "")).expect("write");
-        run(&t, &no_owners);
-        // a typo in the card: its id still reads, the app stays
-        let card = t.p.apps.join("VLC.eep");
-        let text = std::fs::read_to_string(&card).expect("card");
-        std::fs::write(
-            &card,
-            text.replace("source = \"system\"", "source = \"sytsem\""),
-        )
-        .expect("typo");
-        assert!(run(&t, &no_owners).is_empty());
-        assert_eq!(shown(&t), vec!["vlc.desktop"]);
-        // not TOML at all: nothing is hidden while it is broken
-        std::fs::write(&card, "id = \"sys-vlc").expect("broken");
-        assert!(run(&t, &no_owners).is_empty());
-        assert_eq!(shown(&t), vec!["vlc.desktop"]);
-        // the folder moved away: nothing changes, and it isn't made again
-        std::fs::remove_file(&card).expect("rm");
-        let moved = t.root.join("home/Applications-old");
-        std::fs::rename(&t.p.apps, &moved).expect("mv");
-        assert!(run(&t, &no_owners).is_empty());
-        assert!(!t.p.apps.exists());
-        assert_eq!(shown(&t), vec!["vlc.desktop"]);
-    }
-
-    #[test]
-    fn ids() {
-        let none = BTreeSet::new();
-        assert_eq!(make_id("org.gimp.GIMP.desktop", &none), "sys-org-gimp-gimp");
-        assert_eq!(make_id("Dota 2.desktop", &none), "sys-dota-2");
-        assert_eq!(make_id("..desktop", &none), "sys-app");
-        let taken: BTreeSet<String> = ["sys-dota-2".to_owned()].into();
-        assert_eq!(make_id("dota-2.desktop", &taken), "sys-dota-2-2");
-        let long = format!("{}.desktop", "a".repeat(100));
-        let id = make_id(&long, &none);
-        assert!(id.len() <= 64 && eep_core::valid_id(&id), "{id}");
-    }
-}
+mod tests;

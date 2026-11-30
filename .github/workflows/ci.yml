@@ -10,6 +10,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
+      # eep-helper's tests build and unpack packages with the real bsdtar
+      # (libarchive: on every Arch system, not on this runner)
+      - run: sudo apt-get update && sudo apt-get install -y libarchive-tools
       - run: cargo fmt --all --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test --all

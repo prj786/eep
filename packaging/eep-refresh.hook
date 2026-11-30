@@ -1,0 +1,13 @@
+# After every upgrade the apps in /Applications that came from the system's
+# repositories are rebuilt from their new packages (eep-refresh.service).
+# --no-block: this hook only starts it, pacman goes on and lets go of its
+# lock, and the service waits for that.
+[Trigger]
+Operation = Upgrade
+Type = Package
+Target = *
+
+[Action]
+Description = Refreshing the apps in /Applications...
+When = PostTransaction
+Exec = /usr/bin/systemctl start --no-block eep-refresh.service
