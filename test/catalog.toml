@@ -1,0 +1,20 @@
+# The apps test/sandbox.sh installs for real: one of each source, small.
+# (catalog/apps.toml is the real list; this is the same format.)
+
+[galculator]
+source = "arch"
+pkg = "galculator"
+name = "Galculator"
+
+[flycast]
+source = "appimage"
+repo = "flyinghead/flycast"
+name = "Flycast"
+
+[ripgrep]
+attr = "ripgrep"
+name = "ripgrep"
+kind = "cli"
+
+# the driver set comes with every index (eep driver install); nothing here
+# installs it

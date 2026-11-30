@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC
+ "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1.0/policyconfig.dtd">
+<!--
+  eep's one root step for a user: an app goes into /Applications (a folder
+  root owns, linked into the system by a small pacman package eep-<id>), or
+  comes out of it.
+
+  polkit authorises a PROGRAM and its first argument, so /usr/lib/eep/eep-helper
+  is the sole authority on what each verb may do (crates/eep-helper): plain
+  names only, only the repositories /etc/eep/config.toml allows, never a
+  user's file handed to pacman, nothing of a user's ever run as root, never
+  a partial upgrade.
+
+  Every verb asks for an administrator's password: an app in /Applications
+  is every user's. _keep: a few apps in a row ask once. A system that wants
+  no question at all (a phone-like install) adds a rule that answers YES for
+  these actions to its own users; that is the system's choice, not this
+  file's. (`eep-helper refresh` is no action: only root itself runs it, from
+  pacman's hook after an upgrade.)
+-->
+<policyconfig>
+  <vendor>eep</vendor>
+  <vendor_url>https://github.com/prj786/eep</vendor_url>
+
+  <action id="io.github.prj786.eep.install">
+    <description>Install an app from the system's package repositories into /Applications</description>
+    <message>Authentication is required to install an app</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/eep/eep-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">install</annotate>
+  </action>
+
+  <action id="io.github.prj786.eep.adopt">
+    <description>Install an AppImage into /Applications</description>
+    <message>Authentication is required to install an app</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/eep/eep-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">adopt</annotate>
+  </action>
+
+  <action id="io.github.prj786.eep.remove">
+    <description>Remove an app from /Applications</description>
+    <message>Authentication is required to remove an app</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/eep/eep-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">remove</annotate>
+  </action>
+</policyconfig>

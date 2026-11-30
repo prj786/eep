@@ -1,6 +1,8 @@
-//! The card: `~/Applications/<Name>.eep`, one small TOML file per installed app.
-//! The card is what the user sees and owns; everything else eep keeps
-//! (GC roots, icons, launcher entries) is rebuilt from the cards.
+//! The card: `/Applications/<Name>.eep`, one small TOML file per app — or,
+//! for an app that lives in `/Applications` itself, the `card.toml` of its
+//! folder (`<Name>.eep/card.toml`, a bundle). The card is what the user sees;
+//! everything else eep keeps (GC roots, icons, launcher entries) is rebuilt
+//! from the cards.
 
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
@@ -32,6 +34,12 @@ pub enum Source {
     /// brings everything it needs itself: nothing is shared, nothing is
     /// patched.
     Appimage,
+    /// An app of Arch's repositories (or ewe's): its own folder in
+    /// `/Applications` holds the package's files (a bundle, root's), and a
+    /// small pacman package of eep's links them into `/usr` and brings what
+    /// they need. The card names the `package`, its launcher `entry` and the
+    /// `version` installed. A card FILE of this kind asks for the app.
+    Arch,
 }
 
 impl Source {
@@ -61,9 +69,70 @@ pub fn valid_sha256(s: &str) -> bool {
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
+/// One `https://` address: what a card or the index may name as a download.
+pub fn valid_url(url: &str) -> bool {
+    url.starts_with("https://")
+        && url.len() <= 2048
+        && !url.contains(|c: char| c.is_whitespace() || c.is_control())
+}
+
+/// A GitHub repository, `owner/name`.
+pub fn valid_repo(repo: &str) -> bool {
+    let part = |s: &str| {
+        !s.is_empty()
+            && s.len() <= 100
+            && s.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+            && !s.starts_with('.')
+    };
+    repo.split_once('/')
+        .is_some_and(|(a, b)| part(a) && part(b))
+}
+
+/// A pacman package name (`gimp`, `libreoffice-fresh`, `gtk4`): it becomes
+/// an argument of pacman, run as root, so it is a plain name — never an
+/// option, never a path.
+pub fn valid_package(name: &str) -> bool {
+    let b = name.as_bytes();
+    !b.is_empty()
+        && b.len() <= 96
+        && (b[0].is_ascii_lowercase() || b[0].is_ascii_digit() || b[0] == b'_')
+        && b.iter()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || b"@._+-".contains(c))
+}
+
 /// Prefix of the ids eep gives apps it finds on the computer (`sys-gimp`).
 /// The catalog never uses it, so a found app and an eep app never share an id.
 pub const SYSTEM_PREFIX: &str = "sys-";
+
+/// The id of the card a launcher entry gets: `sys-` + the desktop id in id
+/// letters. `org.gimp.GIMP.desktop` → `sys-org-gimp-gimp`. The same entry
+/// gives the same id on every computer.
+pub fn system_id(entry: &str) -> String {
+    let stem = entry.strip_suffix(".desktop").unwrap_or(entry);
+    let mut slug = String::new();
+    for c in stem.chars().map(|c| c.to_ascii_lowercase()) {
+        if c.is_ascii_lowercase() || c.is_ascii_digit() {
+            slug.push(c);
+        } else if !slug.is_empty() && !slug.ends_with('-') {
+            slug.push('-');
+        }
+    }
+    let slug = slug.trim_end_matches('-');
+    let id = format!(
+        "{SYSTEM_PREFIX}{}",
+        if slug.is_empty() { "app" } else { slug }
+    );
+    if id.len() <= 64 {
+        return id;
+    }
+    // too long for an id: its start, and a number that tells it from the
+    // other long ones
+    let fnv = entry.bytes().fold(0x811c_9dc5_u32, |h, b| {
+        (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
+    });
+    format!("{}-{fnv:08x}", id[..55].trim_end_matches('-'))
+}
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Card {
@@ -137,6 +206,48 @@ pub struct Card {
 }
 
 impl Card {
+    /// A card with nothing in it yet but who it is: every writer fills in
+    /// what its kind of app has (`Card { out, exec, ..Card::blank(…) }`).
+    pub fn blank(id: &str, name: &str, installed: toml::value::Datetime) -> Self {
+        Self {
+            eep: VERSION,
+            id: id.to_owned(),
+            name: name.to_owned(),
+            kind: Kind::default(),
+            source: Source::default(),
+            from: None,
+            entry: None,
+            package: None,
+            url: None,
+            sha256: None,
+            size: None,
+            repo: None,
+            channel: String::new(),
+            release: String::new(),
+            version: String::new(),
+            out: String::new(),
+            exec: None,
+            desktop: None,
+            icon: None,
+            bin: Vec::new(),
+            previous: None,
+            previous_version: None,
+            previous_release: None,
+            installed,
+            icon_type: None,
+            icon_data: None,
+        }
+    }
+
+    /// [`Card::blank`], installed now.
+    pub fn new(id: &str, name: &str) -> Result<Self> {
+        Ok(Self::blank(
+            id,
+            name,
+            datetime(&crate::time::now_rfc3339())?,
+        ))
+    }
+
     pub fn parse(text: &str) -> Result<Self> {
         let card: Card = toml::from_str(text).context("not an eep card")?;
         if card.eep != VERSION {
@@ -153,6 +264,9 @@ impl Card {
         }
         if card.source == Source::Appimage {
             return card.check_appimage();
+        }
+        if card.source == Source::Arch {
+            return card.check_arch();
         }
         if card.url.is_some() || card.sha256.is_some() || card.repo.is_some() {
             bail!("only an AppImage card names a download");
@@ -225,9 +339,7 @@ impl Card {
             );
         }
         if let Some(url) = &self.url
-            && (!url.starts_with("https://")
-                || url.len() > 2048
-                || url.contains(|c: char| c.is_whitespace() || c.is_control()))
+            && !valid_url(url)
         {
             bail!("an AppImage card's url must be one https:// address");
         }
@@ -236,17 +348,10 @@ impl Card {
         {
             bail!("an AppImage card's sha256 must be 64 hex digits");
         }
-        if let Some(r) = &self.repo {
-            let part = |s: &str| {
-                !s.is_empty()
-                    && s.len() <= 100
-                    && s.bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
-                    && !s.starts_with('.')
-            };
-            if !r.split_once('/').is_some_and(|(a, b)| part(a) && part(b)) {
-                bail!("an AppImage card's repo must be owner/name");
-            }
+        if let Some(r) = &self.repo
+            && !valid_repo(r)
+        {
+            bail!("an AppImage card's repo must be owner/name");
         }
         if !self.out.is_empty()
             && self
@@ -277,6 +382,42 @@ impl Card {
         Ok(self)
     }
 
+    /// An app of Arch's repositories names its package — a plain name: it
+    /// is handed to pacman, as root — and its launcher entry; never a store
+    /// path, never a download (the package's files come through pacman).
+    fn check_arch(self) -> Result<Self> {
+        if self.id.starts_with(SYSTEM_PREFIX) {
+            bail!(
+                "card id {:?} is reserved for apps found on the computer",
+                self.id
+            );
+        }
+        if !self.package.as_deref().is_some_and(valid_package) {
+            bail!("a card for an app of Arch's repositories needs its package name");
+        }
+        if let Some(e) = &self.entry
+            && !valid_entry(e)
+        {
+            bail!("card has a bad launcher entry {e:?}");
+        }
+        if !self.out.is_empty()
+            || self.exec.is_some()
+            || self.desktop.is_some()
+            || self.icon.is_some()
+            || !self.bin.is_empty()
+            || self.previous.is_some()
+            || !self.channel.is_empty()
+            || !self.release.is_empty()
+            || self.url.is_some()
+            || self.sha256.is_some()
+            || self.repo.is_some()
+        {
+            bail!("an app of Arch's repositories names no store paths and no download");
+        }
+        self.check_icon()?;
+        Ok(self)
+    }
+
     fn check_icon(&self) -> Result<()> {
         if let Some(d) = &self.icon_data {
             let ok_type = matches!(
@@ -296,6 +437,11 @@ impl Card {
 
     pub fn is_appimage(&self) -> bool {
         self.source == Source::Appimage
+    }
+
+    /// An app of Arch's repositories (in its bundle, or asked for).
+    pub fn is_arch(&self) -> bool {
+        self.source == Source::Arch
     }
 
     /// An app from the Nix binary cache (what eep was made for).
@@ -394,18 +540,6 @@ mod tests {
 
     fn card() -> Card {
         Card {
-            eep: 0,
-            id: "firefox".into(),
-            name: "Firefox".into(),
-            kind: Kind::Gui,
-            source: Default::default(),
-            from: None,
-            entry: None,
-            package: None,
-            url: None,
-            sha256: None,
-            size: None,
-            repo: None,
             channel: "nixos-unstable".into(),
             release: "nixos-26.11pre1125864.2786a2a72088".into(),
             version: "160.0.1".into(),
@@ -413,13 +547,11 @@ mod tests {
             exec: Some("bin/firefox".into()),
             desktop: Some("share/applications/firefox.desktop".into()),
             icon: Some("share/icons/hicolor/128x128/apps/firefox.png".into()),
-            bin: Vec::new(),
-            previous: None,
-            previous_version: None,
-            previous_release: None,
-            installed: datetime("2026-11-23T10:00:00Z").expect("date"),
-            icon_type: None,
-            icon_data: None,
+            ..Card::blank(
+                "firefox",
+                "Firefox",
+                datetime("2026-11-23T10:00:00Z").expect("date"),
+            )
         }
     }
 
@@ -538,6 +670,86 @@ mod tests {
         let mut nix = card();
         nix.url = Some("https://example.org/x.AppImage".into());
         assert!(Card::parse(&nix.to_toml()).is_err());
+    }
+
+    #[test]
+    fn arch_cards() {
+        let text = "eep = 0\nid = \"gimp\"\nname = \"GIMP\"\nkind = \"gui\"\nsource = \"arch\"\n\
+                    package = \"gimp\"\nentry = \"gimp.desktop\"\nversion = \"3.2.8-1\"\n\
+                    installed = 2026-11-30T10:00:00Z\n";
+        let c = Card::parse(text).expect("parses");
+        assert!(c.is_arch() && !c.is_nix() && !c.is_system() && !c.is_appimage());
+        assert_eq!(Card::parse(&c.to_toml()).expect("roundtrip"), c);
+        assert!(c.to_toml().contains("source = \"arch\""), "{}", c.to_toml());
+        // what the helper writes may come later: a card that only asks has
+        // no version yet, and the helper says which entry
+        let asks = text
+            .replace("version = \"3.2.8-1\"\n", "")
+            .replace("entry = \"gimp.desktop\"\n", "");
+        assert!(Card::parse(&asks).is_ok());
+        for bad in [
+            text.replace("package = \"gimp\"\n", ""),
+            text.replace("\"gimp\"\nentry", "\"--overwrite=*\"\nentry"),
+            text.replace("gimp.desktop", "../../.bashrc.desktop"),
+            text.replace("id = \"gimp\"", "id = \"sys-gimp\""),
+            format!("{text}out = \"/nix/store/yp5wq7w4b8ym5svs1fa8b5qnvn9wa9rk-gimp-3\"\n"),
+            format!("{text}url = \"https://example.org/gimp.pkg.tar.zst\"\n"),
+            format!("{text}exec = \"usr/bin/gimp\"\n"),
+        ] {
+            assert!(Card::parse(&bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn names_that_become_arguments() {
+        for good in [
+            "gimp",
+            "libreoffice-fresh",
+            "gtk4",
+            "lib32-mesa",
+            "r",
+            "7zip",
+        ] {
+            assert!(valid_package(good), "{good}");
+        }
+        for bad in [
+            "",
+            "-Syu",
+            "--root=/x",
+            "../x",
+            "a b",
+            "Gimp",
+            "a/b",
+            ".hidden",
+        ] {
+            assert!(!valid_package(bad), "{bad}");
+        }
+        assert!(valid_repo("zen-browser/desktop"));
+        assert!(!valid_repo("zen-browser"));
+        assert!(!valid_repo("../../x"));
+        assert!(valid_url(
+            "https://github.com/o/r/releases/download/v1/A.AppImage"
+        ));
+        assert!(!valid_url("http://example.org/a"));
+        assert!(!valid_url("https://example.org/a b"));
+        // a found card's package is a note of what pacman said (any name
+        // a repository ever gave): it still reads, and is checked where a
+        // package is asked for
+        let text = "eep = 0\nid = \"sys-gimp\"\nname = \"GIMP\"\nsource = \"system\"\n\
+                    from = \"pacman\"\nentry = \"gimp.desktop\"\npackage = \"Odd_Name\"\n\
+                    installed = 2026-11-23T10:00:00Z\n";
+        assert!(Card::parse(text).is_ok());
+    }
+
+    #[test]
+    fn ids_of_found_apps() {
+        assert_eq!(system_id("org.gimp.GIMP.desktop"), "sys-org-gimp-gimp");
+        assert_eq!(system_id("Dota 2.desktop"), "sys-dota-2");
+        assert_eq!(system_id("..desktop"), "sys-app");
+        let long = format!("{}.desktop", "a".repeat(100));
+        let id = system_id(&long);
+        assert!(id.len() <= 64 && valid_id(&id), "{id}");
+        assert_ne!(id, system_id(&format!("{}.desktop", "a".repeat(101))));
     }
 
     #[test]

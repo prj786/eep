@@ -7,3 +7,13 @@ d /var/cache/eep/local/nar             1777 root root -
 f /var/cache/eep/local/nix-cache-info  0644 root root - StoreDir: /nix/store\nWantMassQuery: 0\nPriority: 10\n
 # Scratch space for rebuilding patched pieces (hundreds of MB: not /tmp).
 d /var/tmp/eep                         1777 root root -
+# Where apps live: a folder of root's per app (eep-helper puts it there), a
+# card file per app pacman installed itself. Anybody may drop a card or an
+# AppImage in to ask for an app; sticky, so nobody moves another's — above
+# all not root's app folders, where /usr's links point.
+d /Applications                        1777 root root -
+# eep's own system state: the driver's files, eep-helper's lock, and the
+# twins it builds for pacman. Root's alone: the helper refuses a folder
+# anybody else could write to.
+d /var/lib/eep                         0755 root root -
+d /var/lib/eep/twins                   0700 root root -

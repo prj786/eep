@@ -1,17 +1,24 @@
-//! `index.json`: what one nixpkgs release offers, precomputed by
-//! `eep-build index` so the client never evaluates Nix.
+//! `index.json`: the apps eep offers right now, precomputed by `eep-build
+//! index` so the client never evaluates Nix, never asks GitHub about every
+//! app, and never guesses a package's launcher entry. Named after the
+//! nixpkgs release its Nix apps come from; apps of the other sources (see
+//! [`Source`]) ride along and are refreshed with every publish.
 
 use std::collections::BTreeMap;
 
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
-use crate::card::{SYSTEM_PREFIX, inside};
+use crate::card::{
+    SYSTEM_PREFIX, inside, valid_entry, valid_package, valid_repo, valid_sha256, valid_url,
+};
 use crate::{StorePath, valid_id};
 
-pub use crate::catalog::Kind;
+pub use crate::catalog::{Kind, Source};
 
-pub const VERSION: u32 = 0;
+/// 1 (eep 0.5): apps of three sources. 0 had Nix apps only; a 0 index
+/// reads as a 1 index whose apps are all `source = "nix"`.
+pub const VERSION: u32 = 1;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Index {
@@ -32,10 +39,15 @@ pub struct Index {
     pub system: System,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct App {
     pub name: String,
     pub kind: Kind,
+    /// Where the app comes from; what else is set follows from it.
+    #[serde(default, skip_serializing_if = "Source::is_nix")]
+    pub source: Source,
+    /// nix: the nixpkgs attribute.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub attr: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub version: String,
@@ -43,44 +55,134 @@ pub struct App {
     pub description: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub homepage: String,
-    /// Set when the app can't be installed from this release (unfree,
-    /// failed to evaluate, a piece missing from the cache). Everything
-    /// below may then be empty.
+    /// Set when the app can't be installed right now (unfree, failed to
+    /// evaluate, a piece missing from the cache, no file in the newest
+    /// release). Everything below may then be empty.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unavailable: Option<String>,
-    /// `/nix/store/<hash>-firefox-160.0.1`
+    /// nix: `/nix/store/<hash>-firefox-160.0.1`
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub out: String,
-    /// Main program, relative to `out` (`bin/firefox`).
+    /// nix: main program, relative to `out` (`bin/firefox`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exec: Option<String>,
-    /// Programs in `out/bin` that get PATH shims (cli and tool kinds).
+    /// nix: programs in `out/bin` that get PATH shims (cli and tool kinds).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub bin: Vec<String>,
-    /// Launcher entry, relative to `out` (`share/applications/firefox.desktop`).
+    /// nix: launcher entry, relative to `out` (`share/applications/firefox.desktop`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub desktop: Option<String>,
     /// Icon published next to the index (`icons/firefox.png`), for showing
     /// the app before it's installed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
-    /// The same icon inside the app, relative to `out`; installs copy it
-    /// from the local store.
+    /// nix: the same icon inside the app, relative to `out`; installs copy
+    /// it from the local store.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon_path: Option<String>,
-    /// Base names of every piece the app needs, itself included, sorted.
+    /// nix: base names of every piece the app needs, itself included, sorted.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub closure: Vec<String>,
-    /// Compressed bytes for the whole closure (nothing installed yet).
+    /// arch: the pacman package. Which version, and which other packages
+    /// come with it, is this computer's to say (its own package lists):
+    /// an app from the system's repositories always matches the system.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub package: Option<String>,
+    /// arch: the app's launcher entry, a desktop file id (`gimp.desktop`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry: Option<String>,
+    /// appimage: the file (`https://…`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// appimage: the file's sha256, when the place it comes from says it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sha256: Option<String>,
+    /// appimage: GitHub `owner/name` whose releases carry it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repo: Option<String>,
+    /// Compressed bytes of a first install: the whole closure (nix), the
+    /// file (appimage), the package itself without what it depends on (arch).
     #[serde(default)]
     pub download: u64,
-    /// Unpacked bytes for the whole closure.
+    /// Unpacked bytes, counted the same way (0: not known).
     #[serde(default)]
     pub disk: u64,
 }
 
 impl App {
+    pub fn is_nix(&self) -> bool {
+        self.source == Source::Nix
+    }
+
     fn validate(&self) -> Result<()> {
+        if let Some(i) = &self.icon
+            && !valid_rel(i)
+        {
+            bail!("strange icon {i:?}");
+        }
+        match self.source {
+            Source::Nix => self.validate_nix(),
+            Source::Arch => {
+                self.no_store_paths()?;
+                if !self.package.as_deref().is_some_and(valid_package) {
+                    bail!("an arch app needs a package name");
+                }
+                if self.entry.as_deref().is_some_and(|e| !valid_entry(e)) {
+                    bail!("bad launcher entry {:?}", self.entry);
+                }
+                if self.entry.is_none() && self.unavailable.is_none() {
+                    bail!("an arch app needs its launcher entry");
+                }
+                if self.url.is_some() || self.sha256.is_some() || self.repo.is_some() {
+                    bail!("an arch app names no download");
+                }
+                Ok(())
+            }
+            Source::Appimage => {
+                self.no_store_paths()?;
+                if self.url.as_deref().is_some_and(|u| !valid_url(u)) {
+                    bail!("an AppImage's url must be one https:// address");
+                }
+                if self.url.is_none() && self.unavailable.is_none() {
+                    bail!("an AppImage app needs its url");
+                }
+                if self.sha256.as_deref().is_some_and(|h| !valid_sha256(h)) {
+                    bail!("an AppImage's sha256 must be 64 hex digits");
+                }
+                if self.repo.as_deref().is_some_and(|r| !valid_repo(r)) {
+                    bail!("an AppImage's repo must be owner/name");
+                }
+                if self.package.is_some() || self.entry.is_some() {
+                    bail!("an AppImage app names no package");
+                }
+                Ok(())
+            }
+        }
+    }
+
+    /// Only a Nix app names store paths and paths inside them.
+    fn no_store_paths(&self) -> Result<()> {
+        if !self.out.is_empty()
+            || !self.closure.is_empty()
+            || !self.bin.is_empty()
+            || self.exec.is_some()
+            || self.desktop.is_some()
+            || self.icon_path.is_some()
+        {
+            bail!("only a Nix app names store paths");
+        }
+        Ok(())
+    }
+
+    fn validate_nix(&self) -> Result<()> {
+        if self.package.is_some()
+            || self.entry.is_some()
+            || self.url.is_some()
+            || self.sha256.is_some()
+            || self.repo.is_some()
+        {
+            bail!("a Nix app names no package and no download");
+        }
         if !self.out.is_empty() {
             StorePath::from_absolute(&self.out).context("out")?;
         }
@@ -97,11 +199,6 @@ impl App {
             && StorePath::from_absolute(i).is_err()
         {
             bail!("icon path {i:?} is outside the store");
-        }
-        if let Some(i) = &self.icon
-            && !valid_rel(i)
-        {
-            bail!("strange icon {i:?}");
         }
         if self
             .bin
@@ -139,9 +236,24 @@ pub struct ChannelPointer {
     pub channel: String,
     pub release: String,
     pub released: String,
-    /// Path of the compressed index, relative to the server root.
+    /// Path of the compressed index, relative to the server root — the
+    /// one an eep from before sources reads: format 0, the Nix apps only.
     pub index: String,
-    /// sha256 (hex) of the compressed index file.
+    /// sha256 (hex) of that file.
+    pub sha256: String,
+    /// The whole index (format 1: apps of every source). An eep that knows
+    /// it reads this one; an older eep never sees it, and goes on working
+    /// with the apps it understands.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub full: Option<IndexFile>,
+}
+
+/// An index file on the server.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IndexFile {
+    /// Path relative to the server root.
+    pub index: String,
+    /// sha256 (hex) of the compressed file.
     pub sha256: String,
 }
 
@@ -171,14 +283,27 @@ pub fn valid_rel(s: &str) -> bool {
 impl ChannelPointer {
     /// The pointer comes from the network: its names become paths and URLs.
     pub fn validate(&self) -> Result<()> {
-        if !valid_name(&self.release) || !valid_name(&self.channel) || !valid_rel(&self.index) {
+        let (index, _) = self.newest();
+        if !valid_name(&self.release)
+            || !valid_name(&self.channel)
+            || !valid_rel(&self.index)
+            || !valid_rel(index)
+        {
             bail!(
-                "the channel pointer names something strange: release {:?}, index {:?}",
+                "the channel pointer names something strange: release {:?}, index {index:?}",
                 self.release,
-                self.index
             );
         }
         Ok(())
+    }
+
+    /// The index this eep reads: the whole one when the server has it.
+    /// → (path, sha256).
+    pub fn newest(&self) -> (&str, &str) {
+        match &self.full {
+            Some(f) => (&f.index, &f.sha256),
+            None => (&self.index, &self.sha256),
+        }
     }
 }
 
@@ -210,6 +335,32 @@ impl Index {
 
     pub fn app(&self, id: &str) -> Option<&App> {
         self.apps.get(id)
+    }
+
+    /// The app `id` when it comes from `source`. A card and an index entry
+    /// that share an id but not a source are two different apps (a Firefox
+    /// installed from the Nix cache is not the Firefox of Arch's
+    /// repositories): neither updates the other.
+    pub fn app_from(&self, id: &str, source: Source) -> Option<&App> {
+        self.apps.get(id).filter(|a| a.source == source)
+    }
+
+    /// This index as an eep from before sources reads it: format 0, the
+    /// apps from the Nix cache only (it knows no others, and would refuse
+    /// the whole index for one of them).
+    pub fn legacy(&self) -> Self {
+        let mut old = self.clone();
+        old.eep_index = 0;
+        old.apps.retain(|_, a| a.is_nix());
+        old
+    }
+
+    /// The arch app that is the package `package`, with its id.
+    pub fn by_package(&self, package: &str) -> Option<(&str, &App)> {
+        self.apps
+            .iter()
+            .find(|(_, a)| a.source == Source::Arch && a.package.as_deref() == Some(package))
+            .map(|(id, a)| (id.as_str(), a))
     }
 
     /// Bytes to download for `closure`, skipping pieces `have` says are
@@ -279,6 +430,107 @@ mod tests {
         let mut i = index();
         i.system.driver = vec!["--option".into()];
         assert!(i.validate().is_err(), "driver as a flag");
+    }
+
+    #[test]
+    fn apps_of_the_other_sources() {
+        let mut i = index();
+        let arch: App = serde_json::from_value(serde_json::json!({
+            "name": "GIMP", "kind": "gui", "source": "arch", "package": "gimp",
+            "entry": "gimp.desktop", "version": "3.2.8-1", "download": 24000000
+        }))
+        .expect("arch app");
+        let image: App = serde_json::from_value(serde_json::json!({
+            "name": "Zen", "kind": "gui", "source": "appimage", "repo": "zen-browser/desktop",
+            "url": "https://github.com/zen-browser/desktop/releases/download/1/zen-x86_64.AppImage",
+            "sha256": "ab".repeat(32), "version": "1", "download": 90000000
+        }))
+        .expect("appimage app");
+        i.apps.insert("gimp".into(), arch.clone());
+        i.apps.insert("zen".into(), image.clone());
+        i.validate().expect("valid");
+        assert!(i.app_from("gimp", Source::Arch).is_some());
+        assert!(i.app_from("gimp", Source::Nix).is_none());
+        assert_eq!(i.by_package("gimp").map(|(id, _)| id), Some("gimp"));
+        // an index from before sources reads as Nix apps
+        assert!(i.app_from("rg", Source::Nix).is_some());
+
+        let refused = |app: App| {
+            let mut i = index();
+            i.apps.insert("x".into(), app);
+            i.validate().is_err()
+        };
+        let mut a = arch.clone();
+        a.package = Some("--overwrite=*".into());
+        assert!(refused(a), "a package that is an option");
+        let mut a = arch.clone();
+        a.entry = Some("../../.bashrc.desktop".into());
+        assert!(refused(a), "an entry that is a path");
+        let mut a = arch.clone();
+        a.out = "/nix/store/whbrk657qmih065xal60m4khwf6cb9pj-ripgrep-15.2.0".into();
+        assert!(refused(a), "an arch app with a store path");
+        let mut a = image.clone();
+        a.url = Some("http://example.org/x.AppImage".into());
+        assert!(refused(a), "not https");
+        let mut a = image.clone();
+        a.sha256 = Some("xyz".into());
+        assert!(refused(a), "a bad hash");
+        let mut a = image;
+        a.url = None;
+        assert!(refused(a.clone()), "no url");
+        a.unavailable = Some("no AppImage in the newest release".into());
+        assert!(!refused(a), "…unless it says it can't be installed");
+    }
+
+    #[test]
+    fn an_older_eep_is_served_what_it_understands() {
+        let mut i = index();
+        i.eep_index = VERSION;
+        i.apps.insert(
+            "gimp".into(),
+            serde_json::from_value(serde_json::json!({
+                "name": "GIMP", "kind": "gui", "source": "arch", "package": "gimp",
+                "entry": "gimp.desktop"
+            }))
+            .expect("app"),
+        );
+        let old = i.legacy();
+        assert_eq!(old.eep_index, 0);
+        assert_eq!(old.apps.keys().collect::<Vec<_>>(), ["rg"]);
+        // nothing in it that the old format did not have
+        let text = serde_json::to_string(&old).expect("json");
+        assert!(
+            !text.contains("source") && !text.contains("package"),
+            "{text}"
+        );
+
+        let mut ptr = ChannelPointer {
+            eep_channel: 0,
+            channel: "nixos-unstable".into(),
+            release: "r1".into(),
+            released: "x".into(),
+            index: "r1/index.v0.json.zst".into(),
+            sha256: "old".into(),
+            full: None,
+        };
+        assert_eq!(ptr.newest(), ("r1/index.v0.json.zst", "old"));
+        ptr.full = Some(IndexFile {
+            index: "r1/index.json.zst".into(),
+            sha256: "new".into(),
+        });
+        assert_eq!(ptr.newest(), ("r1/index.json.zst", "new"));
+        ptr.validate().expect("valid");
+        // a pointer from before (no `full`) still reads
+        let from_before: ChannelPointer = serde_json::from_str(
+            r#"{"eep_channel":0,"channel":"c","release":"r","released":"x","index":"r/index.json.zst","sha256":"s"}"#,
+        )
+        .expect("pointer");
+        assert_eq!(from_before.newest().0, "r/index.json.zst");
+        ptr.full = Some(IndexFile {
+            index: "../../etc/passwd".into(),
+            sha256: "x".into(),
+        });
+        assert!(ptr.validate().is_err());
     }
 
     #[test]

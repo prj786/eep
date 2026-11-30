@@ -3,6 +3,10 @@
 # EEP_CHANNEL win over both.
 server = "https://prj786.github.io/eep"
 channel = "nixos-unstable"
-# Give every app on the computer a card in ~/Applications (pacman's,
+# Give every app on the computer a card in /Applications (pacman's,
 # AppImages, Steam games, your own launcher entries), not only eep's.
 find_apps = true
+# The pacman repositories eep may install apps from (through its helper,
+# after polkit asked): Arch's official ones and ewe's. Only this file
+# counts for it, never a user's own config.
+pacman_repos = ["core", "extra", "multilib", "ewe"]

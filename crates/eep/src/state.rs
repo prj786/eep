@@ -26,6 +26,10 @@ pub struct Config {
     /// Give every app on the computer a card (pacman, AppImages, Steam,
     /// the user's own launcher entries), not only eep's.
     pub find_apps: bool,
+    /// The pacman repositories eep may install apps from. Only root's
+    /// `/etc/eep/config.toml` counts (eep's helper reads it there); a
+    /// user's own config can't widen it.
+    pub pacman_repos: Vec<String>,
 }
 
 impl Default for Config {
@@ -34,6 +38,9 @@ impl Default for Config {
             server: DEFAULT_SERVER.into(),
             channel: DEFAULT_CHANNEL.into(),
             find_apps: true,
+            pacman_repos: ["core", "extra", "multilib", "ewe"]
+                .map(String::from)
+                .to_vec(),
         }
     }
 }
@@ -144,9 +151,11 @@ pub fn update_index(p: &Paths) -> Result<Value> {
     };
     let ptr: ChannelPointer = serde_json::from_slice(&ptr_bytes).context("bad channel pointer")?;
     ptr.validate()?;
-    let changed = !have_index || ptr.release != meta.release || ptr.sha256 != meta.sha256;
+    // the whole index when the server has one (an older server: its only one)
+    let (index_rel, index_sha) = ptr.newest();
+    let changed = !have_index || ptr.release != meta.release || index_sha != meta.sha256;
     if changed {
-        let idx_url = format!("{}/{}", cfg.server, ptr.index);
+        let idx_url = format!("{}/{index_rel}", cfg.server);
         let zst = http
             .get_bytes(&idx_url)?
             .with_context(|| format!("{idx_url} not found"))?;
@@ -154,14 +163,15 @@ pub fn update_index(p: &Paths) -> Result<Value> {
             .iter()
             .map(|b| format!("{b:02x}"))
             .collect();
-        if sum != ptr.sha256 {
+        if sum != index_sha {
             bail!("index checksum mismatch for {idx_url}");
         }
         let json_bytes = zstd::decode_all(zst.as_slice()).context("index is not zstd")?;
         let idx: Index = serde_json::from_slice(&json_bytes).context("index format")?;
-        if idx.eep_index != eep_core::index::VERSION {
+        // an older format reads as this one (its apps are all Nix apps)
+        if idx.eep_index > eep_core::index::VERSION {
             bail!(
-                "index format {} is not supported by this eep",
+                "index format {} is newer than this eep understands: update eep",
                 idx.eep_index
             );
         }
@@ -170,9 +180,14 @@ pub fn update_index(p: &Paths) -> Result<Value> {
         }
         idx.validate()?;
         write_atomic(&p.index_file(), &json_bytes)?;
+        // the same release published again (an AppImage, a package moved):
+        // its icons may have too, and only missing ones are fetched
+        if ptr.release == meta.release {
+            let _ = std::fs::remove_dir_all(p.cache.join("icons").join(&idx.release));
+        }
         cache_icons(p, &cfg.server, &idx);
         meta.release.clone_from(&ptr.release);
-        meta.sha256.clone_from(&ptr.sha256);
+        meta.sha256 = index_sha.to_owned();
     }
     meta.checked = eep_core::time::now_rfc3339();
     write_atomic(&meta_file, &serde_json::to_vec(&meta)?)?;

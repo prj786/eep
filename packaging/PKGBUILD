@@ -1,28 +1,33 @@
 # Maintainer: scubba
 #
-# eep — apps for ewe from the Nix binary cache, one card per app in
-# ~/Applications, small patch updates. Only the client (/usr/bin/eep) is
-# packaged; eep-build runs on the server side (publish-index.yml). The
-# release workflow rewrites _tag/pkgver and attaches the built package for
-# ewe-repo's publish.
+# eep — apps for ewe in /Applications: from Arch's own repositories and from
+# AppImages (each a folder of root's there, put in place by eep's helper and
+# linked into the system by a small pacman package eep-<id>), and from the
+# Nix binary cache (small patch updates). The client (/usr/bin/eep) and its
+# root helper are packaged; eep-build runs on the server side
+# (publish-index.yml). The release workflow rewrites _tag/pkgver and
+# attaches the built package for ewe-repo's publish.
 
 pkgname=eep
 # The git TAG and the pacman pkgver are different strings (a tag may carry
 # -alpha/-beta, an Arch pkgver may not hold a hyphen; 0.1.0beta sorts below
 # 0.1.0 under vercmp). The archive is addressed by the TAG, so the source URL
 # and the directory follow _tag, never pkgver.
-_tag=v0.4.1-beta
-pkgver=0.4.1beta
+_tag=v0.5.0-beta
+pkgver=0.5.0beta
 pkgrel=1
-pkgdesc="eep — apps for ewe from the Nix binary cache: one card per app, small patch updates"
+pkgdesc="eep — apps for ewe in /Applications: from Arch's repositories, AppImages and the Nix binary cache"
 arch=('x86_64')
 url="https://github.com/prj786/eep"
 license=('GPL-3.0-or-later')
 depends=(
   'gcc-libs'
   'glibc'
-  'nix'    # the engine: nix-daemon downloads, checks every signature, collects garbage
-  'zstd'   # applies update patches (zstd --patch-from)
+  'nix'     # apps from the Nix cache: nix-daemon downloads, checks every signature, collects garbage
+  'zstd'    # applies update patches (zstd --patch-from)
+  'pacman'      # apps from the system's repositories (and pacman-conf: mirrors, cache)
+  'polkit'      # asks before eep-helper puts an app into /Applications (pkexec)
+  'libarchive'  # bsdtar: eep-helper unpacks an app's package and builds its twin package
 )
 optdepends=(
   'desktop-file-utils: launcher entries take effect without a new login'
@@ -47,18 +52,28 @@ prepare() {
 build() {
   cd "$srcdir/$pkgname-${_tag#v}"
   export RUSTUP_TOOLCHAIN=stable
-  cargo build --release --frozen -p eep
+  cargo build --release --frozen -p eep -p eep-helper
 }
 
 check() {
   cd "$srcdir/$pkgname-${_tag#v}"
   export RUSTUP_TOOLCHAIN=stable
-  cargo test --release --frozen -p eep -p eep-core
+  cargo test --release --frozen -p eep -p eep-core -p eep-helper
 }
 
 package() {
   cd "$srcdir/$pkgname-${_tag#v}"
   install -Dm755 target/release/eep "$pkgdir/usr/bin/eep"
+  # the one root step for a user: an app goes into /Applications, or out.
+  # polkit authorises this path and its first argument.
+  install -Dm755 target/release/eep-helper "$pkgdir/usr/lib/eep/eep-helper"
+  install -Dm644 packaging/io.github.prj786.eep.policy \
+    "$pkgdir/usr/share/polkit-1/actions/io.github.prj786.eep.policy"
+  # after every upgrade, the apps of the repositories in /Applications move
+  # on with the system
+  install -Dm644 packaging/eep-refresh.service packaging/eep-refresh.path \
+    -t "$pkgdir/usr/lib/systemd/system/"
+  install -Dm644 packaging/eep-refresh.hook -t "$pkgdir/usr/share/libalpm/hooks/"
 
   # every user's server, and root's (the driver timer)
   install -Dm644 packaging/config.toml "$pkgdir/etc/eep/config.toml"
@@ -69,7 +84,7 @@ package() {
   # the graphics driver for Nix apps (root), kept current
   install -Dm644 packaging/eep-driver.service packaging/eep-driver.timer \
     -t "$pkgdir/usr/lib/systemd/system/"
-  # per desktop user: follow ~/Applications, check for updates
+  # per desktop user: follow /Applications, check for updates
   install -Dm644 packaging/eep-watch.service packaging/eep-updates.service \
     packaging/eep-updates.timer -t "$pkgdir/usr/lib/systemd/user/"
 
@@ -79,5 +94,5 @@ package() {
   # command-line apps on PATH
   install -Dm644 packaging/eep.sh "$pkgdir/etc/profile.d/eep.sh"
 
-  install -Dm644 README.md docs/CARD.md -t "$pkgdir/usr/share/doc/$pkgname/"
+  install -Dm644 README.md docs/CARD.md docs/SOURCES.md -t "$pkgdir/usr/share/doc/$pkgname/"
 }

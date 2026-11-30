@@ -90,12 +90,47 @@ impl Http {
         etag: Option<&str>,
         last_modified: Option<&str>,
     ) -> Result<Conditional> {
-        let mut req = self.agent().get(url);
+        let mut headers = Vec::new();
         if let Some(e) = etag {
-            req = req.header("If-None-Match", e);
+            headers.push(("If-None-Match", e));
         }
         if let Some(l) = last_modified {
-            req = req.header("If-Modified-Since", l);
+            headers.push(("If-Modified-Since", l));
+        }
+        self.get_with(url, &headers)
+    }
+
+    /// GET into memory, telling a refusal from a missing page: `Ok(Err(status))`
+    /// for any answer that is not 2xx (an API says 404 for "no such thing"
+    /// and 403 or 429 for "ask again later": not the same to a caller that
+    /// would otherwise take "later" for "gone").
+    pub fn get_or_status(
+        &self,
+        url: &str,
+        headers: &[(&str, &str)],
+    ) -> Result<std::result::Result<Vec<u8>, u16>> {
+        let mut req = self.agent().get(url);
+        for (name, value) in headers {
+            req = req.header(*name, *value);
+        }
+        let mut resp = req.call().with_context(|| format!("GET {url}"))?;
+        let status = resp.status().as_u16();
+        if !(200..=299).contains(&status) {
+            return Ok(Err(status));
+        }
+        let body = resp
+            .body_mut()
+            .with_config()
+            .limit(MEM_LIMIT)
+            .read_to_vec()
+            .with_context(|| format!("reading {url}"))?;
+        Ok(Ok(body))
+    }
+
+    fn get_with(&self, url: &str, headers: &[(&str, &str)]) -> Result<Conditional> {
+        let mut req = self.agent().get(url);
+        for (name, value) in headers {
+            req = req.header(*name, *value);
         }
         let mut resp = req.call().with_context(|| format!("GET {url}"))?;
         let meta = meta_of(&resp);

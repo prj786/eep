@@ -1,0 +1,11 @@
+[Unit]
+Description=eep: look at /Applications when something in it changes
+# A folder of an app that somebody deleted by hand leaves its links in /usr
+# pointing at a name anybody could take: eep-refresh.service removes the
+# links' package at once, not only after the next system upgrade.
+
+[Path]
+PathChanged=/Applications
+
+[Install]
+WantedBy=multi-user.target

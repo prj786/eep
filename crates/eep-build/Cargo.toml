@@ -5,6 +5,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+repository.workspace = true
 
 [dependencies]
 eep-core.workspace = true
@@ -15,7 +16,9 @@ serde_json.workspace = true
 sha2.workspace = true
 toml.workspace = true
 zstd.workspace = true
+flate2 = "1"
 image = { version = "0.25", default-features = false, features = ["png"] }
+tar = { version = "0.4", default-features = false }
 
 [lints]
 workspace = true

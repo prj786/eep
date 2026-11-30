@@ -1,13 +1,16 @@
 //! eep-core — the formats and building blocks shared by the `eep` client and
 //! the `eep-build` server tool.
 //!
-//! Nothing here talks to the Nix daemon. The client drives Nix through its
-//! CLI; this crate only knows the *data*: store paths, narinfo files, the
-//! binary cache's `.ls` listings, and eep's own index / card / catalog.
+//! Nothing here talks to the Nix daemon or to pacman. The client drives
+//! both through their CLIs; this crate only knows the *data*: store paths,
+//! narinfo files, the binary cache's `.ls` listings, GitHub's releases,
+//! and eep's own index / card / catalog.
 
+pub mod appimage;
 pub mod card;
 pub mod catalog;
 pub mod desktop;
+pub mod exec;
 pub mod http;
 pub mod index;
 pub mod listing;
