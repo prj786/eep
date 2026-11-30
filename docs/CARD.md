@@ -1,6 +1,6 @@
 # The eep card — for Files, Komble and the website
 
-**Applications live in `/Applications`** (eep 0.5; it was `/Applications`
+**Applications live in `/Applications`** (eep 0.5; it was `~/Applications`
 before, and the card files there move over by themselves). What a file
 manager finds there, all named `<Name>.eep`:
 
@@ -65,7 +65,7 @@ rename (never half a file), and removed when nothing is in flight:
 ```json
 { "eep_activity": 0, "updated": 1763895000, "apps": [
   { "id": "blender", "name": "Blender",
-    "card": "/home/you/Applications/Blender.eep",
+    "card": "/Applications/Blender.eep",
     "what": "install", "state": "downloading",
     "done": 1048576, "total": 8388608, "download": 2097152, "pid": 1234 } ] }
 ```
