@@ -771,6 +771,12 @@ name = "Solaar"
 # ═════════════════════════════════════════════════════════════════════════
 
 # ── browsers ──────────────────────────────────────────────────────────
+# ewe's own browser (Firefox's engine, ewe's window): github.com/prj786/ewe-web
+[ewe-web]
+source = "appimage"
+repo = "prj786/ewe-web"
+name = "ewe Web"
+
 [zen-browser]
 source = "appimage"
 repo = "zen-browser/desktop"
