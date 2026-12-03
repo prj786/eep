@@ -281,7 +281,7 @@ fn id_of(ctx: &Ctx, a: &About, name: &str, guess_name: &str) -> Result<String> {
 /// goes — a card that asked for it, an app eep 0.4 unpacked for this user
 /// (its tree is freed by `eep gc`), and that one's launcher entry, which
 /// would come first in line.
-fn leave_old(ctx: &Ctx, id: &str) {
+pub(crate) fn leave_old(ctx: &Ctx, id: &str) {
     let old: Vec<cards::Found> = cards::all(&ctx.p)
         .0
         .into_iter()

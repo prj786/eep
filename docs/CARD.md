@@ -99,7 +99,7 @@ id = "sys-gimp"              # sys- + the desktop file id
 name = "GIMP"
 kind = "gui"
 source = "system"
-from = "pacman"              # pacman | appimage | steam | flatpak | local | system
+from = "pacman"              # pacman | appimage | steam | flatpak | toolbox | local | system
 entry = "gimp.desktop"       # the launcher entry it stands for
 package = "gimp"             # pacman's package, when known
 version = "3.2.8-1"          # pacman's version, when known
@@ -191,6 +191,90 @@ no `APPIMAGE`: the app does not try to replace itself); one that will not
 unpack runs as the file it is. Its launcher entry keeps the name the app
 gave it and starts `eep run <id>`.
 
+## Apps made from archives (eep 0.6)
+
+Many apps come as an archive and nothing else: `Antigravity.tar.gz`, a
+JetBrains IDE, `zed-linux-x86_64.tar.gz`. `eep add <archive>` — a file
+manager's **Make an app**, or the archive dropped into `/Applications` —
+makes one of them an app like any other. Archives eep takes: `.tar.gz`
+`.tgz` `.tar.xz` `.txz` `.tar.zst` `.tzst` `.tar.bz2` `.tbz2` `.zip`.
+
+eep unpacks it **as the person who asked** (never as root, nothing in it is
+started) and reads what it holds, in this order:
+
+| kind | how eep knows it | what it reads |
+|---|---|---|
+| an AppDir | an `AppRun` at the top | everything, as an unpacked AppImage |
+| JetBrains Toolbox | `bin/jetbrains-toolbox` | see below: it stays the person's |
+| a JetBrains IDE | `product-info.json` | name, version, program, window name, icon |
+| an Electron app | `resources/app.asar` (or `resources/app/`) | `package.json`: name, version, window name, description; the icon inside |
+| an app with an entry | a `.desktop` of its own (top, `bin/`, `share/applications/`) | name, program (its `Exec`), icon |
+| one program | the only one at the top, in `bin/` or `usr/bin/` (helpers, libraries, updaters left out) | — |
+
+Then it checks the program's libraries (read from the file: `DT_NEEDED`
+against the app's own folder and `ldconfig`), writes an `AppRun` that starts
+the program, a launcher entry and the icon into the folder, and from there
+it is an AppImage app: `source = "appimage"`, its folder in `/Applications`
+sealed by eep's helper (a password dialog), `archive` naming the file it
+was made from. The archive goes to the Trash.
+
+```toml
+eep = 0
+id = "antigravity"
+name = "Antigravity"
+source = "appimage"
+version = "2.37.0"            # the app's, from package.json — never Electron's `version` file
+archive = "Antigravity.tar.gz"
+sha256 = "…"                  # of the archive
+size = 214070235
+desktop = "antigravity.desktop"
+icon = ".eep-icon.png"        # taken out of app.asar
+```
+
+`eep add <archive>` answers one JSON line, as every command:
+
+| answer | means | a file manager |
+|---|---|---|
+| `{"ok":true,"id","name","version","card","bundle","archive","trashed","how"}` | it is an app; `card` is its folder (`bundle:true`) or its card file; `trashed`: the archive went to the Trash | "Antigravity is in Applications", with Open |
+| `{"ok":false,"error","name","choose":["alpha","bin/beta"]}` | several programs, none clearly the app | asks which, then `eep add <archive> --program <one of them>` |
+| `{"ok":false,"error","name","missing":["libgtk-3.so.0"],"packages":["gtk3"]}` | the computer lacks libraries it needs; `packages` bring them (pacman's lists: what a package says it has, then the library's own name) | shows `error` (it names the packages) |
+| `{"ok":false,"error"}` | not an app: nothing in it starts, or it holds an installer (`install.sh`, `setup`, a `.run`) | shows `error` |
+
+Nothing is left of an archive that did not become an app; it stays where
+it was. One dropped into `/Applications` that has several programs waits
+for Make an app in Files (it is not asked about again until it changes).
+
+**A newer archive of the same app** (same id) replaces the app's folder —
+that is how such an app is updated: there is no `url` or `repo`, so `eep
+updates` never lists it. Apps that update themselves do it in their own way
+(Antigravity has its own updater); a sealed folder can't be written, so
+such an app says it could not update and its new archive is the way.
+
+### JetBrains Toolbox: an app that keeps itself
+
+Toolbox installs the IDEs and updates itself in its own folder. Sealed into
+`/Applications` it could not. So eep unpacks it **for the person**, in
+`~/.local/share/eep/appimage/jetbrains-toolbox/<key>/` (writable, no
+password), as eep 0.4 did with AppImages: its card is a FILE in
+`/Applications` (`bundle:false`, `out` says where), its launcher entry is
+`jetbrains-toolbox.desktop` — the name Toolbox gives its own, which it
+writes over eep's on its first start (and an autostart entry). eep never
+makes a found app of an entry that starts a program in a folder eep keeps,
+and removing the card takes those entries with it. A Toolbox that is on the
+computer already another way (pacman's `jetbrains-toolbox`) is left alone:
+`eep add` says so.
+
+### The IDEs Toolbox installs
+
+They are found apps (`source = "system"`), with what Toolbox's own state
+file (`~/.local/share/JetBrains/Toolbox/state.json`) says: `from =
+"toolbox"`, `name = "RustRover"` (not the entry's `RustRover 2026.2.4`),
+`version = "2026.2.4"`, and they follow when Toolbox updates them. A card
+found before eep knew this is renamed (`RustRover 2026.2.4.eep` →
+`RustRover.eep`; the new file is written before the old one goes). Toolbox
+installs, updates and uninstalls them; the card's Trash hides one, as for
+every found app.
+
 ## Fields a file manager or store needs
 
 ```toml
@@ -218,6 +302,7 @@ a card yourself — let eep do it (`eep install <id>` writes one).
 | open a card | `eep open <file>` (becomes the app; installs it first if needed). `--ask`: when it is not installed, the installer (ewe Files, or `$EEP_INSTALLER`) shows it instead |
 | what a card file is, before installing | `eep card <file>` → `installed` (the card holding this app in Applications), `ready`, `inside`, `download` + `pieces` (what an install would fetch now); for a pacman app that is not here, `installable` |
 | install an `.AppImage` file | `eep add <file.AppImage>`: it becomes a card in `/Applications` (`{"ok":true,"id","card"}`); the file goes |
+| make an app of an archive | `eep add <archive> [--program <path>]` (eep 0.6): see "Apps made from archives" for its answers; the archive goes to the Trash |
 | install from a card file | `eep add <file>`: moves it into `/Applications`, installs, answers when done (`{"ok":true,"id","card"}`); the app is not started |
 | is eep set up here | `eep doctor` (`ready`: apps from the Nix cache; `pacman.ready`: apps from Arch's repositories; `pacman.behind`: system updates that have to come first) |
 

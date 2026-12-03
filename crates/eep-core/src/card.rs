@@ -62,6 +62,11 @@ pub fn appimage_out(id: &str, sha256: &str) -> String {
     format!("{APPIMAGE_DIR}/{id}/{key}")
 }
 
+/// A file name, one line: what `archive` holds.
+pub fn valid_archive_name(s: &str) -> bool {
+    !s.is_empty() && s.len() <= 255 && !s.contains('/') && !s.chars().any(char::is_control)
+}
+
 /// 64 lower-case hex digits.
 pub fn valid_sha256(s: &str) -> bool {
     s.len() == 64
@@ -144,7 +149,8 @@ pub struct Card {
     #[serde(default, skip_serializing_if = "Source::is_nix")]
     pub source: Source,
     /// Where a found app came from: `pacman`, `appimage`, `steam`,
-    /// `flatpak`, `local` (the user's own entry) or `system` (system cards).
+    /// `flatpak`, `toolbox` (an IDE JetBrains Toolbox installed), `local`
+    /// (the user's own entry) or `system` (system cards).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from: Option<String>,
     /// The launcher entry's desktop file id, `gimp.desktop` (system cards).
@@ -166,6 +172,10 @@ pub struct Card {
     /// GitHub `owner/name` whose releases carry the app's newer versions.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repo: Option<String>,
+    /// The archive an AppImage-kind app was made from (`Antigravity.tar.gz`):
+    /// a file name, nothing more. Such an app has no `url` and no `repo`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archive: Option<String>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub channel: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -222,6 +232,7 @@ impl Card {
             sha256: None,
             size: None,
             repo: None,
+            archive: None,
             channel: String::new(),
             release: String::new(),
             version: String::new(),
@@ -369,6 +380,11 @@ impl Card {
             || self.previous.is_some()
         {
             bail!("an AppImage card names no store paths, packages or releases");
+        }
+        if let Some(a) = &self.archive
+            && !valid_archive_name(a)
+        {
+            bail!("an AppImage card's archive must be a file name");
         }
         for rel in [&self.exec, &self.desktop, &self.icon]
             .into_iter()

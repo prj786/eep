@@ -259,7 +259,7 @@ pub fn make_id(name: &str) -> Option<String> {
 }
 
 /// `Obsidian-1.8.4-x86_64.AppImage` → (`Obsidian`, `1.8.4`).
-fn name_and_version(file_name: &str) -> (String, String) {
+pub(crate) fn name_and_version(file_name: &str) -> (String, String) {
     let stem = file_name
         .rsplit_once('.')
         .map_or(file_name, |(s, _)| s)
@@ -388,7 +388,7 @@ fn finish(ctx: &Ctx, f: &cards::Found, mut card: Card) -> Result<()> {
     Ok(())
 }
 
-fn embed_icon(card: &mut Card, icon: Option<&Path>) {
+pub(crate) fn embed_icon(card: &mut Card, icon: Option<&Path>) {
     let Some(icon) = icon else { return };
     let Ok(bytes) = std::fs::read(icon) else {
         return;
@@ -406,7 +406,7 @@ fn embed_icon(card: &mut Card, icon: Option<&Path>) {
 /// The file is whole: not written to in the last moments. A copy into the
 /// folder is seen when it starts; taking half of it would "install" a
 /// broken app and remove the file under the copy.
-fn settled(file: &Path) -> bool {
+pub(crate) fn settled(file: &Path) -> bool {
     let look = || {
         let m = std::fs::metadata(file).ok()?;
         Some((m.len(), m.modified().ok()?))
@@ -448,11 +448,11 @@ fn refused_list(p: &Paths) -> Vec<String> {
         .unwrap_or_default()
 }
 
-fn refused(p: &Paths, file: &Path) -> bool {
+pub(crate) fn refused(p: &Paths, file: &Path) -> bool {
     stamp(file).is_some_and(|s| refused_list(p).contains(&s))
 }
 
-fn remember_refused(p: &Paths, file: &Path) {
+pub(crate) fn remember_refused(p: &Paths, file: &Path) {
     let Some(s) = stamp(file) else { return };
     let mut known = refused_list(p);
     known.retain(|k| Path::new(k.lines().next().unwrap_or_default()).exists());

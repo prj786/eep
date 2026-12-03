@@ -13,8 +13,8 @@ pkgname=eep
 # -alpha/-beta, an Arch pkgver may not hold a hyphen; 0.1.0beta sorts below
 # 0.1.0 under vercmp). The archive is addressed by the TAG, so the source URL
 # and the directory follow _tag, never pkgver.
-_tag=v0.5.0-beta
-pkgver=0.5.0beta
+_tag=v0.6.0-beta
+pkgver=0.6.0beta
 pkgrel=1
 pkgdesc="eep — apps for ewe in /Applications: from Arch's repositories, AppImages and the Nix binary cache"
 arch=('x86_64')
