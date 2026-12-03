@@ -36,6 +36,7 @@ use crate::cards;
 use crate::paths::{Paths, write_atomic};
 
 mod icons;
+mod toolbox;
 
 use icons::IconFinder;
 pub(crate) use icons::shrink;
@@ -59,6 +60,12 @@ pub struct Dirs {
     pub pixmaps: Vec<PathBuf>,
     /// The icon theme (GTK's setting), searched after hicolor and pixmaps.
     pub theme: Option<String>,
+    /// JetBrains Toolbox's state file: what it installed (`toolbox.rs`).
+    pub toolbox: PathBuf,
+    /// Folders of apps eep keeps (AppImages and archives unpacked for this
+    /// user, the apps folder): an entry whose program is in one of them is
+    /// that app's — JetBrains Toolbox rewrites its own — never a found app.
+    pub ours: Vec<PathBuf>,
 }
 
 impl Dirs {
@@ -94,6 +101,8 @@ impl Dirs {
                 .collect(),
             pixmaps: data.iter().map(|d| d.join("pixmaps")).collect(),
             theme: gtk_icon_theme(&home),
+            toolbox: data_home.join("JetBrains/Toolbox/state.json"),
+            ours: vec![p.data.join(card::APPIMAGE_DIR), p.apps.clone()],
         }
     }
 
@@ -167,13 +176,25 @@ enum Look {
 /// start anyway). `OnlyShowIn`/`NotShowIn` are NOT checked: the launcher
 /// (Quickshell) shows those entries, and every app it shows gets a card,
 /// so the user can remove it like any other.
-fn look(text: &str, _dirs: &Dirs) -> Look {
+fn look(text: &str, dirs: &Dirs) -> Look {
     let get = |k: &str| desktop::get(text, "Desktop Entry", k);
     if let Some(id) = get(HIDES) {
         return Look::Ours(id);
     }
     if get("X-Eep-Id").is_some() {
         return Look::EepApp;
+    }
+    // an app eep keeps whose own entry took the place of eep's (JetBrains
+    // Toolbox writes its own on its first start): its card is eep's
+    if get("Exec")
+        .and_then(|e| desktop::split_exec(&e))
+        .is_some_and(|e| {
+            dirs.ours
+                .iter()
+                .any(|o| Path::new(&e.program).starts_with(o))
+        })
+    {
+        return Look::NotApp;
     }
     let yes = |k: &str| get(k).is_some_and(|v| v.eq_ignore_ascii_case("true"));
     // Entries another ewe app writes and owns (ewe Mobile's phone apps,
@@ -353,6 +374,7 @@ pub fn pass_with(p: &Paths, dirs: &Dirs, find: bool, owners: &Owners) -> Result<
     let bundled = cards::bundle_entries(&listing.good);
     let mut st = load(p);
     let entries = scan(dirs);
+    let tools = toolbox::tools(&dirs.toolbox);
     let mut cards: BTreeMap<String, cards::Found> = BTreeMap::new();
     for f in listing.good.iter() {
         if f.card.is_system() {
@@ -431,6 +453,9 @@ pub fn pass_with(p: &Paths, dirs: &Dirs, find: bool, owners: &Owners) -> Result<
                     if rec.hidden {
                         set_hidden(&mut st, &id, false);
                         changed = true;
+                    }
+                    if let Some(f) = card {
+                        follow_toolbox(p, f, &path, &tools)?;
                     }
                 } else if listing.sure {
                     hide(p, dirs, &id, &rec.entry, &path)?;
@@ -514,6 +539,7 @@ pub fn pass_with(p: &Paths, dirs: &Dirs, find: bool, owners: &Owners) -> Result<
                     owned.get(&path),
                     &mut icons,
                     installed,
+                    &tools,
                 );
                 cards::save(p, &c, None)?;
                 report.found.push(c.name.clone());
@@ -536,6 +562,45 @@ pub fn pass_with(p: &Paths, dirs: &Dirs, find: bool, owners: &Owners) -> Result<
         crate::integrate::refresh_desktop_database(&dirs.user);
     }
     Ok(report)
+}
+
+/// A card of an IDE JetBrains Toolbox installed says what Toolbox says:
+/// its name without the version (`RustRover`, not `RustRover 2026.2.4`),
+/// the version it has now. A new name is a new file, written before the
+/// old one goes (a pass between the two must never see the card gone:
+/// that hides the app).
+fn follow_toolbox(
+    p: &Paths,
+    f: &cards::Found,
+    entry: &Path,
+    tools: &[toolbox::Tool],
+) -> Result<()> {
+    if tools.is_empty() || f.bundle {
+        return Ok(());
+    }
+    let Some(tool) = read(entry).and_then(|t| toolbox::tool_for(&t, tools).cloned()) else {
+        return Ok(());
+    };
+    let c = &f.card;
+    if c.from.as_deref() == Some("toolbox") && c.name == tool.name && c.version == tool.version {
+        return Ok(());
+    }
+    let new = Card {
+        from: Some("toolbox".into()),
+        name: tool.name.clone(),
+        version: tool.version.clone(),
+        ..c.clone()
+    };
+    if new.name == c.name {
+        cards::save(p, &new, Some(&f.file))?;
+    } else {
+        let file = cards::free_name(p, &new)?;
+        cards::save(p, &new, Some(&file))?;
+        if file != f.file {
+            drop_card(&f.file)?;
+        }
+    }
+    Ok(())
 }
 
 /// Take a found app's card out of the folder. The folder is every user's:
@@ -636,10 +701,14 @@ fn make_card(
     owner: Option<&(String, String)>,
     icons: &mut IconFinder<'_>,
     installed: toml::value::Datetime,
+    tools: &[toolbox::Tool],
 ) -> Card {
     let get = |k: &str| desktop::get(text, "Desktop Entry", k);
     let exec = get("Exec").unwrap_or_default();
-    let (from, package, version) = if path.starts_with(&dirs.user) {
+    let tool = toolbox::tool_for(text, tools);
+    let (from, package, version) = if let Some(t) = tool {
+        ("toolbox", None, t.version.clone())
+    } else if path.starts_with(&dirs.user) {
         let from = if entry.to_ascii_lowercase().starts_with("komble-") {
             "appimage"
         } else if exec.contains("steam://rungameid") {
@@ -657,7 +726,9 @@ fn make_card(
     } else {
         ("system", None, String::new())
     };
-    let name = get("Name").unwrap_or_else(|| entry.trim_end_matches(".desktop").to_owned());
+    let name = tool.map(|t| t.name.clone()).unwrap_or_else(|| {
+        get("Name").unwrap_or_else(|| entry.trim_end_matches(".desktop").to_owned())
+    });
     let mut c = Card {
         source: Source::System,
         from: Some(from.to_owned()),
@@ -748,6 +819,7 @@ pub fn show(p: &Paths, id: &str, find: bool) -> Result<Value> {
         owners.get(&path),
         &mut icons,
         card::datetime(&eep_core::time::now_rfc3339())?,
+        &toolbox::tools(&dirs.toolbox),
     );
     let file = cards::save(p, &c, None)?;
     let r = pass(p, find)?;

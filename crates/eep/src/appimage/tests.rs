@@ -235,7 +235,7 @@ fn a_person_who_says_no_to_a_dropped_file() {
     assert!(d.held.is_empty() && d.made.is_empty());
     assert_eq!(asked(p).len(), 1, "not asked again by itself");
     std::fs::remove_file(root.join("declined")).expect("rm");
-    let r = crate::ops::add(&ctx, &file).expect("added");
+    let r = crate::ops::add(&ctx, &file, None).expect("added");
     assert_eq!(r["ok"], true, "{r}");
     assert_eq!(r["card"], json!(p.apps.join("Demo App.eep")));
     assert!(!file.exists());

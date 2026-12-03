@@ -3,8 +3,9 @@
 Apps the macOS way, on ewe: **applications live in `/Applications`.** Every
 installed app is one folder there, `GIMP.eep`, holding the app's own files;
 its libraries are pacman's, in the system, shared. Install it from Komble,
-with `eep install`, or by dragging a card or an `.AppImage` into the
-folder; remove it and its bytes are gone. Nothing is ever built on your
+with `eep install`, or by dragging a card, an `.AppImage` or the app's
+archive (`Antigravity.tar.gz`) into the folder; remove it and its bytes
+are gone. Nothing is ever built on your
 computer. The design: [docs/SOURCES.md](docs/SOURCES.md); the contract for
 Files, Komble and the website: [docs/CARD.md](docs/CARD.md).
 
@@ -37,7 +38,7 @@ is (`$XDG_RUNTIME_DIR/eep/activity.json`), so ewe Files and Komble draw a
 ring. An install that fails for want of a network is tried again by
 itself; one the person said no to (a closed password dialog) is not.
 
-> Status: **0.5.0-beta** (see [PROTOTYPE.md](PROTOTYPE.md)).
+> Status: **0.6.0-beta** (see [PROTOTYPE.md](PROTOTYPE.md)).
 > Tested in the ewe VM and the test container; the `eep` package (below)
 > is opt-in. pacman stays the system's package manager (house rule 10;
 > RFC-010 decides more).
@@ -100,6 +101,8 @@ eep card ~/Downloads/GIMP.eep   # what a card is: installed? ready? how much to 
 eep add ~/Downloads/GIMP.eep    # Install: the card moves into /Applications, the app is fetched
 eep add ~/Downloads/Obsidian-1.8.4.AppImage   # an AppImage becomes an app folder (so does one
                                               # dropped into /Applications): unpacked once
+eep add ~/Downloads/Antigravity.tar.gz        # Make an app: an archive becomes an app folder
+                                              # (--program <path> when eep asks which one starts it)
 eep open [--ask] <card>     # start the app (install first; --ask: the Install window does it)
 eep list [--all]            # eep's apps (--all: and every app found on the computer)
 eep updates [--count]       # what an update costs, with and without patches
@@ -120,6 +123,14 @@ folder in `/Applications` by the helper (docs/SOURCES.md); `eep run` starts
 it from the tree. An app the index lists gets its updates from the index;
 a file of your own with a `repo` in its card, from that GitHub
 repository's newest release (`eep updates`, `eep update`).
+
+**An archive** (`.tar.gz`, `.tar.xz`, `.tar.zst`, `.zip`…) becomes an app the
+same way, once eep has read what it holds — an Electron app's `app.asar`, a
+JetBrains IDE's `product-info.json`, a launcher entry of its own, or its one
+program — and checked that the computer has the libraries it needs (else it
+names the packages to install). JetBrains Toolbox, which updates itself,
+stays the user's; the IDEs it installs get cards named as Toolbox names them.
+[docs/CARD.md](docs/CARD.md), "Apps made from archives".
 
 ## Package
 
@@ -156,6 +167,8 @@ one person; worth knowing on a shared one.
 cargo fmt --all && cargo clippy --all-targets -- -D warnings && cargo test
 test/sandbox.sh             # an app of every source for real — pacman, an AppImage, the Nix
                             # cache: install, Trash, restore, gc — in a bubblewrap sandbox
+EEP_TEST_SERVER=0 EEP_TEST_FILES=<dir> test/sandbox.sh archives.sh
+                            # apps made from archives, for real (real ones from <dir> too)
 test/run.sh e2e.sh          # install / run / remove / gc / Trash restore, in a container
 EEP_A=<A> EEP_B=<B> test/run.sh update.sh   # patched update, rollback, tamper test
 ```

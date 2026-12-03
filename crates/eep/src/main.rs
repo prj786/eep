@@ -11,6 +11,7 @@
 
 mod activity;
 mod appimage;
+mod archive;
 mod cards;
 mod driver;
 mod env;
@@ -119,8 +120,16 @@ enum Cmd {
         ask: bool,
     },
     /// Put a card into /Applications and install its app (what a file
-    /// manager's "Install" does). The app is not started.
-    Add { file: std::path::PathBuf },
+    /// manager's "Install" does). An `.AppImage` becomes an app; so does an
+    /// archive (`.tar.gz`, `.zip`…: a file manager's "Make an app"). The
+    /// app is not started.
+    Add {
+        file: std::path::PathBuf,
+        /// For an archive: the program that starts the app (a path inside
+        /// it, as eep's `choose` answer lists them).
+        #[arg(long)]
+        program: Option<String>,
+    },
     /// What a card file is, and what installing it would take.
     Card { file: std::path::PathBuf },
     /// One-time per-user setup: card file type, watcher and update timer.
@@ -289,7 +298,7 @@ fn dispatch(cmd: Cmd) -> Result<Value> {
         Cmd::Repair => ops::reconcile(&ctx, true),
         Cmd::Watch => watch::watch(&ctx),
         Cmd::Open { file, ask } => watch::open(&ctx, &file, ask),
-        Cmd::Add { file } => ops::add(&ctx, &file),
+        Cmd::Add { file, program } => ops::add(&ctx, &file, program.as_deref()),
         Cmd::Card { file } => ops::card_info(&ctx, &file),
         Cmd::Setup => watch::setup(&ctx),
         Cmd::Gc { dry_run } => ops::gc(&ctx, dry_run),

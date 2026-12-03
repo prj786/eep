@@ -146,7 +146,19 @@ pub fn forget(p: &Paths, id: &str) -> Result<serde_json::Value> {
     if !eep_core::valid_id(id) {
         anyhow::bail!("refusing a bad app id {id:?}");
     }
-    let launchers = delete_launchers(p, id)?;
+    // an app eep unpacked for this user may have written entries of its
+    // own that start it from its folder (JetBrains Toolbox: its launcher
+    // entry, its autostart): they go with it
+    let tree = std::fs::read_link(p.root(id))
+        .ok()
+        .filter(|t| t.starts_with(p.data.join(eep_core::card::APPIMAGE_DIR)));
+    let mut launchers = delete_launchers(p, id)?;
+    if let Some(tree) = &tree {
+        launchers += delete_entries_into(&p.launchers, tree)?;
+        if let Some(config) = p.config.parent() {
+            delete_entries_into(&config.join("autostart"), tree)?;
+        }
+    }
     if launchers > 0 {
         refresh_desktop_database(&p.launchers);
     }
@@ -162,6 +174,33 @@ pub fn forget(p: &Paths, id: &str) -> Result<serde_json::Value> {
     Ok(serde_json::json!({
         "id": id, "launchers": launchers, "shims": shims, "icons": icons, "roots": roots
     }))
+}
+
+/// Delete the launcher entries in `dir` that start a program inside `tree`.
+fn delete_entries_into(dir: &Path, tree: &Path) -> Result<usize> {
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return Ok(0);
+    };
+    let mut n = 0;
+    for e in rd.flatten() {
+        let path = e.path();
+        if !path.extension().is_some_and(|x| x == "desktop")
+            || !e.file_type().is_ok_and(|t| t.is_file())
+        {
+            continue;
+        }
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        let into = desktop::get(&text, "Desktop Entry", "Exec")
+            .and_then(|x| desktop::split_exec(&x))
+            .is_some_and(|x| Path::new(&x.program).starts_with(tree));
+        if into {
+            std::fs::remove_file(&path).with_context(|| format!("removing {}", path.display()))?;
+            n += 1;
+        }
+    }
+    Ok(n)
 }
 
 /// Apps eep has launcher entries, roots or icons for (to find leftovers).

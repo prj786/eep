@@ -343,7 +343,7 @@ fn eep_add_of_a_card_and_of_a_file() {
     std::fs::create_dir_all(&downloads).expect("mkdir");
     let card = downloads.join("GIMP.eep");
     std::fs::write(&card, arch("gimp", "GIMP").to_toml()).expect("card");
-    let r = add(&ctx, &card).expect("added");
+    let r = add(&ctx, &card, None).expect("added");
     assert_eq!(r["ok"], true, "{r}");
     assert_eq!(
         (&r["card"], &r["bundle"], &r["moved"]),
@@ -352,14 +352,14 @@ fn eep_add_of_a_card_and_of_a_file() {
     assert!(!card.exists());
 
     let file = fake_appimage(&downloads, "Demo.AppImage", "demo", "1");
-    let r = add(&ctx, &file).expect("added");
+    let r = add(&ctx, &file, None).expect("added");
     assert_eq!(r["ok"], true, "{r}");
     assert_eq!(r["card"], json!(p.apps.join("Demo App.eep")));
     assert!(!file.exists());
 
     let other = downloads.join("Other.eep");
     std::fs::write(&other, arch("other", "Other").to_toml()).expect("card");
-    let e = add(&ctx, &other).expect_err("not offered");
+    let e = add(&ctx, &other, None).expect_err("not offered");
     assert!(format!("{e:#}").contains("does not offer"), "{e:#}");
     assert!(!p.apps.join("Other.eep").exists(), "no dead card");
     let _ = std::fs::remove_dir_all(&root);

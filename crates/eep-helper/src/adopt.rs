@@ -18,9 +18,9 @@ use crate::twin::{self, Links};
 use crate::{EEP, Opts, Sys, Undo, folder_name, lock, make_dir, tree, twin_name, write_new};
 
 /// What a card from the client adds to an AppImage bundle's card: how the
-/// app looks, which version it is, where its updates come from. (`icon`
-/// and `desktop` are paths in `app/`.)
-const KEEPS: [&str; 10] = [
+/// app looks, which version it is, where its updates come from, the
+/// archive it was made from. (`icon` and `desktop` are paths in `app/`.)
+const KEEPS: [&str; 11] = [
     "kind",
     "version",
     "url",
@@ -31,6 +31,7 @@ const KEEPS: [&str; 10] = [
     "desktop",
     "icon_type",
     "icon_data",
+    "archive",
 ];
 /// Fields of the app's own launcher entry that the one written for it
 /// takes over, each when it is one line of plain text. Never `Exec`,

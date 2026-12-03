@@ -219,7 +219,7 @@ dependencies = [
 
 [[package]]
 name = "eep"
-version = "0.5.0-beta"
+version = "0.6.0-beta"
 dependencies = [
  "anyhow",
  "clap",
@@ -234,7 +234,7 @@ dependencies = [
 
 [[package]]
 name = "eep-build"
-version = "0.5.0-beta"
+version = "0.6.0-beta"
 dependencies = [
  "anyhow",
  "clap",
@@ -251,7 +251,7 @@ dependencies = [
 
 [[package]]
 name = "eep-core"
-version = "0.5.0-beta"
+version = "0.6.0-beta"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -264,7 +264,7 @@ dependencies = [
 
 [[package]]
 name = "eep-helper"
-version = "0.5.0-beta"
+version = "0.6.0-beta"
 dependencies = [
  "anyhow",
  "eep-core",

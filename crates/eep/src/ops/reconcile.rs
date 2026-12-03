@@ -15,7 +15,7 @@ use super::{Ctx, Fetch, asks, ready};
 use crate::activity::{self, Activity};
 use crate::appimage::bundle;
 use crate::paths::{Paths, write_atomic};
-use crate::{appimage, cards, integrate, journal, nix, pacman, state, system};
+use crate::{appimage, archive, cards, integrate, journal, nix, pacman, state, system};
 
 /// How old the index may be for an install that starts now without asking
 /// the server first (a card downloaded a minute ago may be of a newer
@@ -68,8 +68,18 @@ fn pass(ctx: &Ctx, full: bool, act: &mut Activity, asked: bool) -> Result<Value>
             .map(|a| json!({ "id": a["id"], "adopted": true, "card": a["card"] })),
     );
     failed.extend(dropped.failed);
+    // and archives (`Antigravity.tar.gz`): each becomes an app
+    let archives = archive::dropped(ctx, act);
+    touched.extend(
+        archives
+            .made
+            .iter()
+            .map(|a| json!({ "id": a["id"], "adopted": true, "card": a["card"] })),
+    );
+    failed.extend(archives.failed);
     let mut asked_for = requests(ctx, act, asked, &mut touched, &mut failed);
     asked_for.held.extend(dropped.held);
+    asked_for.held.extend(archives.held);
 
     let launchers = integrate::launcher_owners(p);
     let cards::Listing {
@@ -474,8 +484,18 @@ fn current_index(p: &Paths) -> Option<Index> {
 /// install its app. The app is not started (`eep open` does that). With the
 /// card in the folder already it is "try again". An AppImage file goes
 /// into its bundle, and the file goes (it became the app).
-pub fn add(ctx: &Ctx, file: &Path) -> Result<Value> {
+pub fn add(ctx: &Ctx, file: &Path, program: Option<&str>) -> Result<Value> {
     let p = &ctx.p;
+    if file
+        .file_name()
+        .is_some_and(|n| archive::is_archive_name(&n.to_string_lossy()))
+    {
+        let _lock = state::lock(p)?;
+        return archive::add(ctx, file, program, &mut Activity::new(p));
+    }
+    if program.is_some() {
+        bail!("--program is for an archive (.tar.gz, .zip…)");
+    }
     if file
         .file_name()
         .is_some_and(|n| appimage::is_appimage_name(&n.to_string_lossy()))

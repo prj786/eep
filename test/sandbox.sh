@@ -17,6 +17,10 @@
 #   EEP_TEST_FRESH=1   start from a new system (otherwise it is kept in
 #                      ~/.cache/eep-test, so the first run is the slow one)
 #   EEP_TEST_ROOT=…    where that system lives (a real disk, not /tmp)
+#   EEP_TEST_SERVER=0  no index and no server (a script that needs neither:
+#                      archives.sh)
+#   EEP_TEST_FILES=…   a folder of this computer's, read-only at /files
+#                      inside (archives.sh: real archives to make apps of)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 script="${1:-sources.sh}"
@@ -68,6 +72,10 @@ chmod 1777 "$root/Applications"
 chmod 700 "$root/var/lib/eep/twins"
 
 # The test's own server: an index of test/catalog.toml, its cards, a pointer.
+if [[ "${EEP_TEST_SERVER:-1}" == 0 ]]; then
+  release=none
+  mkdir -p "$dist"
+else
 release="${EEP_TEST_RELEASE:-$(target/release/eep-build releases --count 1 | jq -r '.releases[-1].release')}"
 build() {
   local out
@@ -82,6 +90,9 @@ build publish --release "$release" --dist "$dist"
 python3 -m http.server -d "$dist" "$port" >/dev/null 2>&1 &
 server=$!
 trap 'kill $server 2>/dev/null || true' EXIT
+fi
+files="${EEP_TEST_FILES:-$PWD/test/files}"
+mkdir -p "$files"
 
 # (root's capabilities, within this namespace: Nix moves read-only folders)
 bwrap --unshare-user --uid 0 --gid 0 --cap-add ALL --unshare-pid --unshare-ipc --die-with-parent \
@@ -89,6 +100,7 @@ bwrap --unshare-user --uid 0 --gid 0 --cap-add ALL --unshare-pid --unshare-ipc -
   --ro-bind /etc/resolv.conf /etc/resolv.conf \
   --ro-bind "$(realpath /etc/ssl/certs/ca-certificates.crt)" /ca.pem \
   --ro-bind "$PWD/target/release" /eep --ro-bind "$PWD/test" /test --ro-bind "$dist" /dist \
+  --ro-bind "$files" /files \
   --clearenv --setenv HOME /root --setenv PATH /eep:/usr/bin --setenv LANG C.UTF-8 \
   --setenv EEP_SERVER "http://127.0.0.1:$port" --setenv EEP_HELPER /eep/eep-helper \
   --setenv EEP_RELEASE "$release" \

@@ -254,9 +254,12 @@ fn first_run(p: &crate::paths::Paths) -> bool {
     crate::integrate::known_ids(p).is_empty() && !p.state_dir().join("found.json").exists()
 }
 
-/// A card, or an AppImage file dropped into the folder (it becomes one).
+/// A card, or an AppImage file or an archive dropped into the folder (each
+/// becomes one).
 fn is_card_name(n: &str) -> bool {
-    (n.ends_with(".eep") && !n.starts_with('.')) || crate::appimage::is_appimage_name(n)
+    (n.ends_with(".eep") && !n.starts_with('.'))
+        || crate::appimage::is_appimage_name(n)
+        || crate::archive::is_archive_name(n)
 }
 
 /// Print what a pass did (nothing for a pass that changed nothing).

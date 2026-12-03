@@ -1080,3 +1080,51 @@ apps pacman already had.
   folder's contents, never the folder. 60. **A dropped card has the name
   its app's folder wants** (`GIMP.eep`): the helper moves the caller's own
   card aside, and puts it back when the install fails.
+
+### 2026-12-03: apps made from archives, 0.6.0-beta
+
+Owner: "now i am downloading tar.gz file for antigravity. so i was thinking
+what if we add right click option for make a package. so this tar.gz file
+will become .eep and i can use it as normal app" — and, once the cost was
+laid out: "yes build it, also consider jetbrains toolbox as other kind of
+app and create ability to make epp from there too".
+
+- **`eep add <archive> [--program P]`** (`crates/eep/src/archive/`): a
+  `.tar.gz/.xz/.zst/.bz2` or `.zip` is unpacked as the user (bsdtar, no
+  owners, no xattrs; a member leaving the folder is refused), recognised,
+  given an `AppRun`, a launcher entry and an icon, and handed to the
+  helper's `adopt` like an unpacked AppImage: a root-owned folder in
+  `/Applications`, its twin package, `source = "appimage"` and the new card
+  field `archive`. The archive goes to the Trash. A newer archive of the
+  same app updates the same folder. An archive dropped into `/Applications`
+  is made the same way.
+- **Recognisers**, in order: an AppDir (`AppRun`), JetBrains Toolbox, a
+  JetBrains IDE (`product-info.json`), Electron (`resources/app.asar` read
+  for its name, version, window class and icon — the tarball's own
+  `version` file is Electron's: Antigravity says 44.9.1, the app is
+  2.37.0), an entry the archive ships, one program. Several programs →
+  `choose`, answered with `--program`. An installer (`install.sh`, `.run`)
+  or nothing to start → a plain refusal, the file stays.
+- **Libraries checked first**: every ELF's `DT_NEEDED` (read, never `ldd`)
+  against the tree and `ldconfig -p`; what is missing is answered with the
+  Arch packages that hold it (`pacman -Sddp` on the soname provide, a small
+  table for nss/nspr/mesa/libglvnd that declare none, name guesses checked
+  to exist). No icon that does not open.
+- **JetBrains Toolbox keeps itself** (it updates itself and installs IDEs):
+  its tree stays the user's, writable, no password (eep 0.4's per-user
+  AppImage place), with a card file in `/Applications`. Its own launcher
+  and autostart entries are never a second app, and leave with its card.
+  Refused when Toolbox is already there another way (the AUR package).
+- **IDEs Toolbox installs** get cards named as Toolbox names them
+  (`state.json`): "RustRover", version 2026.2.4, `from = "toolbox"`; a card
+  found before is renamed (the new file first).
+- **ewe Files** (ewe-apps 0.7.0-beta): right-click → Make an app, the
+  "Which one starts it?" dialog, the packages to install in the toast;
+  shown only with eep ≥ 0.6.0.
+- **Tested**: 140 unit tests (70 in the client); `test/archives.sh` in
+  `test/sandbox.sh` with the real helper and pacman: 24 checks — made,
+  updated, removed, `choose`, a `../` program refused, photos and an
+  installer refused, a dropped archive, the real Antigravity tarball on a
+  bare system (21 libraries missing → 17 packages → installed → made, its
+  window class and icon), the real Toolbox 3.10 tarball per-user. Not run:
+  a real polkit dialog, Toolbox's self-update inside eep's tree.

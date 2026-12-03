@@ -41,6 +41,8 @@ fn setup(name: &str) -> T {
         icons: vec![r.join("usr/share/icons")],
         pixmaps: vec![r.join("usr/share/pixmaps")],
         theme: None,
+        toolbox: r.join("home/.local/share/JetBrains/Toolbox/state.json"),
+        ours: vec![p.data.join(card::APPIMAGE_DIR), p.apps.clone()],
     };
     for d in [&p.apps, &dirs.user, &dirs.system[0]] {
         std::fs::create_dir_all(d).expect("mkdir");
@@ -322,4 +324,92 @@ fn ids() {
     let long = format!("{}.desktop", "a".repeat(100));
     let id = make_id(&long, &none);
     assert!(id.len() <= 64 && eep_core::valid_id(&id), "{id}");
+}
+
+/// Toolbox's state file, saying it installed `RustRover` `version` in `dir`.
+fn toolbox_state(t: &T, dir: &Path, version: &str) {
+    std::fs::create_dir_all(t.dirs.toolbox.parent().expect("dir")).expect("mkdir");
+    let state = serde_json::json!({ "version": 1, "tools": [{
+        "toolId": "RustRover", "displayName": "RustRover", "displayVersion": version,
+        "installLocation": dir, "launchCommand": dir.join("bin/rustrover"),
+    }]});
+    std::fs::write(&t.dirs.toolbox, state.to_string()).expect("state");
+}
+
+fn toolbox_entry(name: &str, dir: &Path) -> String {
+    format!(
+        "[Desktop Entry]\nType=Application\nName={name}\nExec=\"{}\" %u\nIcon=app\nStartupWMClass=jetbrains-rustrover\n",
+        dir.join("bin/rustrover").display()
+    )
+}
+
+#[test]
+fn an_ide_toolbox_installed_is_named_as_toolbox_says() {
+    let t = setup("toolbox");
+    let dir = t
+        .root
+        .join("home/.local/share/JetBrains/Toolbox/apps/rustrover");
+    let file = t.dirs.user.join("jetbrains-rustrover-207232cb.desktop");
+    toolbox_state(&t, &dir, "2026.2.4");
+    std::fs::write(&file, toolbox_entry("RustRover 2026.2.4", &dir)).expect("entry");
+    assert_eq!(run(&t, &no_owners).found, vec!["RustRover"]);
+    let c = cards_of(&t).remove(0);
+    assert_eq!(c.id, "sys-jetbrains-rustrover-207232cb");
+    assert_eq!(c.from.as_deref(), Some("toolbox"));
+    assert_eq!(c.name, "RustRover");
+    assert_eq!(c.version, "2026.2.4");
+    assert!(t.p.apps.join("RustRover.eep").is_file());
+    assert!(
+        run(&t, &no_owners).is_empty(),
+        "a second pass changes nothing"
+    );
+
+    // Toolbox updated it: the card follows, under the same name
+    toolbox_state(&t, &dir, "2026.3");
+    std::fs::write(&file, toolbox_entry("RustRover 2026.3", &dir)).expect("entry");
+    run(&t, &no_owners);
+    let c = cards_of(&t).remove(0);
+    assert_eq!(
+        (c.name.as_str(), c.version.as_str()),
+        ("RustRover", "2026.3")
+    );
+    assert_eq!(cards_of(&t).len(), 1);
+}
+
+#[test]
+fn a_card_found_before_toolbox_was_known_is_renamed_never_hidden() {
+    let t = setup("toolbox-old");
+    let dir = t
+        .root
+        .join("home/.local/share/JetBrains/Toolbox/apps/rustrover");
+    let file = t.dirs.user.join("jetbrains-rustrover-207232cb.desktop");
+    std::fs::write(&file, toolbox_entry("RustRover 2026.2.4", &dir)).expect("entry");
+    // eep 0.5 found it as the user's own entry
+    assert_eq!(run(&t, &no_owners).found, vec!["RustRover 2026.2.4"]);
+    assert!(t.p.apps.join("RustRover 2026.2.4.eep").is_file());
+    toolbox_state(&t, &dir, "2026.2.4");
+    let r = run(&t, &no_owners);
+    assert!(r.hidden.is_empty() && r.gone.is_empty(), "{r:?}");
+    assert!(!t.p.apps.join("RustRover 2026.2.4.eep").exists());
+    let c = cards_of(&t).remove(0);
+    assert_eq!(c.name, "RustRover");
+    assert_eq!(c.from.as_deref(), Some("toolbox"));
+    assert!(t.p.apps.join("RustRover.eep").is_file());
+    assert_eq!(shown(&t), vec!["jetbrains-rustrover-207232cb.desktop"]);
+    assert!(run(&t, &no_owners).is_empty(), "and stays");
+}
+
+#[test]
+fn an_entry_of_an_app_eep_keeps_is_never_found() {
+    let t = setup("ours");
+    // JetBrains Toolbox (unpacked by eep for this user) wrote its own entry
+    // over eep's: still eep's app, no second card
+    let tree = t.p.data.join("appimage/jetbrains-toolbox/0123456789abcdef");
+    let own = format!(
+        "[Desktop Entry]\nType=Application\nName=JetBrains Toolbox\nExec={}/bin/jetbrains-toolbox %u\n",
+        tree.display()
+    );
+    std::fs::write(t.dirs.user.join("jetbrains-toolbox.desktop"), own).expect("entry");
+    assert!(run(&t, &no_owners).found.is_empty());
+    assert!(cards_of(&t).is_empty());
 }
