@@ -1,6 +1,6 @@
 # The eep card — for Files, Komble and the website
 
-**Applications live in `/Applications`** (eep 0.5; it was `/Applications`
+**Applications live in `/Applications`** (eep 0.5; it was `~/Applications`
 before, and the card files there move over by themselves). What a file
 manager finds there, all named `<Name>.eep`:
 
