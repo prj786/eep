@@ -1,0 +1,11 @@
+eep = 0
+id = "duf"
+name = "duf"
+kind = "cli"
+channel = "nixos-unstable"
+release = "nixos-27.05pre1133805.c555305170f8"
+version = "0.9.1"
+out = "/nix/store/bg7zmvw8wiqrjn51mabjd0nvkdgkih90-duf-0.9.1"
+exec = "bin/duf"
+bin = ["duf"]
+installed = 2026-12-02T06:24:17Z

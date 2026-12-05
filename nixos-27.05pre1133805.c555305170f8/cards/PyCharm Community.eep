@@ -1,0 +1,9 @@
+eep = 0
+id = "pycharm-community"
+name = "PyCharm Community"
+kind = "gui"
+source = "arch"
+entry = "pycharm.desktop"
+package = "pycharm-community-edition"
+version = "2026.3.0.2-1"
+installed = 2026-12-02T06:24:17Z

@@ -1,0 +1,11 @@
+eep = 0
+id = "lazygit"
+name = "lazygit"
+kind = "cli"
+channel = "nixos-unstable"
+release = "nixos-27.05pre1133805.c555305170f8"
+version = "0.66.3"
+out = "/nix/store/2gwlk4jdgkkkakxwr5rz4kjyckn36w6x-lazygit-0.66.3"
+exec = "bin/lazygit"
+bin = ["lazygit"]
+installed = 2026-12-02T06:24:17Z

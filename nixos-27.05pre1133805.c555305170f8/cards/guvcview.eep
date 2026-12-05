@@ -1,0 +1,9 @@
+eep = 0
+id = "guvcview"
+name = "guvcview"
+kind = "gui"
+source = "arch"
+entry = "guvcview.desktop"
+package = "guvcview"
+version = "2.2.2-4"
+installed = 2026-12-02T06:24:17Z

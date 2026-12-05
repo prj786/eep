@@ -1,0 +1,11 @@
+eep = 0
+id = "meshlab"
+name = "MeshLab"
+kind = "gui"
+channel = "nixos-unstable"
+release = "nixos-27.05pre1132319.e713fda5ec9f"
+version = "2025.07"
+out = "/nix/store/kd9jgh40yhjmnghlnf862yf40yg7fi6s-meshlab-2025.07"
+exec = "bin/meshlab"
+desktop = "share/applications/meshlab.desktop"
+installed = 2026-11-29T20:17:13Z

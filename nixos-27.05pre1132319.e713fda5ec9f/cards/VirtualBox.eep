@@ -1,0 +1,9 @@
+eep = 0
+id = "virtualbox"
+name = "VirtualBox"
+kind = "gui"
+source = "arch"
+entry = "virtualbox.desktop"
+package = "virtualbox"
+version = "7.2.22-2"
+installed = 2026-11-29T20:17:13Z

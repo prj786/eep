@@ -1,0 +1,9 @@
+eep = 0
+id = "intellij-idea-oss"
+name = "IntelliJ IDEA"
+kind = "gui"
+source = "arch"
+entry = "idea.desktop"
+package = "intellij-idea-oss"
+version = "2026.3.0.1-1"
+installed = 2026-12-02T06:24:17Z

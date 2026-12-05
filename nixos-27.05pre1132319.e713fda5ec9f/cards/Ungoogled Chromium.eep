@@ -1,0 +1,13 @@
+eep = 0
+id = "ungoogled-chromium"
+name = "Ungoogled Chromium"
+kind = "gui"
+source = "appimage"
+url = "https://github.com/ungoogled-software/ungoogled-chromium-portablelinux/releases/download/158.0.8127.88-1/ungoogled-chromium-158.0.8127.88-1-x86_64.AppImage"
+sha256 = "1aa519345d973313e47e44408a10eb2ec12eec6ac6b75a9fa17beae941ae00bd"
+size = 221424120
+repo = "ungoogled-software/ungoogled-chromium-portablelinux"
+version = "158.0.8127.88-1"
+installed = 2026-11-29T20:17:13Z
+icon_type = "image/png"
+icon_data = "iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAMAAABg3Am1AAAACXBIWXMAAAsTAAALEwEAmpwYAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAGeUExURQAAABBwz2Cf75/P/6/P/xhoz2if72if96/P967L/Blm0mOc8qzM+Rhm1Bhp0Rtp0a7M/Bhl0mWd9K3K963K+q/K+hll06/K+mab9K3I+Bpm0xpo0xhm0Wab9a3J+a3L+Rln0WWc9Gec9q3K+hpn0q/M+mac9Gac9Rln0mac9q/K+a7J+Bln0mec9mee9q3L+hln02ac9Wae9a7L+hln0mad9q7L+a7L+hln0hpm0mWd9aPE+q7L+vX5/xln0hpz6B5q1CJt1ydx1Cx02zZ61zaE6zeE6zt/4kCC5ESF5k6M61OP7VOW7VOW7lyW8WGZ8GGa9Gad9muf9m+i9nCj93io93mp936p5X6p5oGu94q0+Iyz6Yy58463+JO5+Jq876XF+ajH+anG7qnH+qnK9qnL9qrI+a7L+rLO+rPO+rjR+rjR+7jT97jT+LvU+8XZ9MXa+8rd+s3f/NHh/NHi/NHi/dPl+9Tl+9bl/dfl/djn/eHr/eLs+uLt/OLu/OPs+ePt/OPu/Ory/uvy/uvz/vH1/PX4/vX5/vr8/////16WHucAAAA+dFJOUwAQEBAQICAgIE9QUFBfX19fYGBgYGBvb3Bwf3+AgICAkJCQkJ+foKCvr6+wv7+/v8/Pz8/f39/f7+/v7+/vXwjkNwAAAm1JREFUSMeVlvd/EjEYxkOHIDhx4+hyWy22YAtirmpbFyixiqMnjqLUgbhRlFqsUN7/urlA795c7oA+PwGf58uTJ7nkQohdnt2DpyMxSmlkdNDfTzrIs3+USgpvb8d4QjGq6rgr4mg3FHK094epqyIOITtjtI2m/Hb/YdpBoU36bYSfdqEdqG+sG2DKah6hXSm8iQJNHWn6t9y0/X5tofgHoL769V1eVqJXACfTV7F9pgimftuQYyKAsdvI/7jGjdWcrhdK/EPjuxoRZIxdN/0L3JVLaUJzOf7ll0Qc4sA4B+6Y/w+w3LIbSlUBpIwxMSKuG63x12B5VkOaq0JD6tFLAgJITwvgFUBKk5QCWMXAXjIkACamdoaPX7OJ93iLgBFyoQkwY2ofAczaAR7xEwHnSLQFGL2LUNIUVaUxTRK2IT61NSiowGuo45WwgLuUAugqoAPg1hbAp7YrIG4C6em/6iRp2gdoSEOKWhG3ilBRgR/wTyp9xgLYc2Xd+FoDfJOejSEE3HNeuPfSwgURwD4rEUm+KXDnraQHA5k1qMgP3wrUcUDeR8xnQ2gRoIIykisAX7B/gu+HgxhgS8YGaoUkjQ308Q0GdnGgJy4Ri2vcVSroeo5vHqhfzuZtIyLkqASwzCfrEChn5iX/CXFq2CI48rJ8BeB/eekBYy/UACUC64nkH9g4+sbd/PelgEnzbPXGXYCn0qHks47voLNfbrwNvyCca2QdC7gTD9v4CQmoPVDjxD71NeqNuk/phM/xTS0Pa94MSAy4XQW8pxDwzLT3tblteIMX5SkdO9DX6ULjDQyf53WyiUtnR/ao7nVl6UmIWGKfvwAAAABJRU5ErkJggg=="

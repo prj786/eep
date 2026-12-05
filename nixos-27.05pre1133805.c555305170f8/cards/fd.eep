@@ -1,0 +1,11 @@
+eep = 0
+id = "fd"
+name = "fd"
+kind = "cli"
+channel = "nixos-unstable"
+release = "nixos-27.05pre1133805.c555305170f8"
+version = "10.5.2"
+out = "/nix/store/pbkszzs8ifj49pchwndflf0jqcad3zhv-fd-10.5.2"
+exec = "bin/fd"
+bin = ["fd"]
+installed = 2026-12-02T06:24:17Z

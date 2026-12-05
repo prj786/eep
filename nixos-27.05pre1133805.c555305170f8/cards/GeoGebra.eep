@@ -1,0 +1,11 @@
+eep = 0
+id = "geogebra"
+name = "GeoGebra"
+kind = "gui"
+source = "arch"
+entry = "geogebra.desktop"
+package = "geogebra"
+version = "1:5.4.938.0-1"
+installed = 2026-12-02T06:24:17Z
+icon_type = "image/svg+xml"
+icon_data = "PD94bWwgdmVyc2lvbj0iMS4wIj8+CjxzdmcgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB3aWR0aD0iMjgiIGhlaWdodD0iMjgiPgo8cGF0aCBmaWxsPSJub25lIiBzdHJva2U9IiM2NjYiIHN0cm9rZS13aWR0aD0iMi4yIiBkPSJtMTUuMyw0LjdhMTEuNCw5LjEtMjYgMSwwIDEsMHoiLz4gCjxnIHN0cm9rZS1saW5lY2FwPSJyb3VuZCI+CjxwYXRoIHN0cm9rZT0iIzAwMCIgc3Ryb2tlLXdpZHRoPSI2IiBkPSJtMTMuMiw0LjloME0zLjgsMTEuOGgwTTcuMiwyMi45aDBNMjAuMSwyMS4yaDBNMjQuNCwxMC4xaDAiLz4KPHBhdGggc3Ryb2tlPSIjOTlGIiBzdHJva2Utd2lkdGg9IjQuMyIgZD0ibTEzLjIsNC45aDBNMy44LDExLjhoME03LjIsMjIuOWgwTTIwLjEsMjEuMmgwTTI0LjQsMTAuMWgwIi8+CjwvZz48L3N2Zz4="

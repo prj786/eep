@@ -1,0 +1,9 @@
+eep = 0
+id = "handbrake"
+name = "HandBrake"
+kind = "gui"
+source = "arch"
+entry = "fr.handbrake.ghb.desktop"
+package = "handbrake"
+version = "1.11.2-1"
+installed = 2026-11-29T20:17:13Z

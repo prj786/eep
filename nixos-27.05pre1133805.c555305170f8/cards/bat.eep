@@ -1,0 +1,11 @@
+eep = 0
+id = "bat"
+name = "bat"
+kind = "cli"
+channel = "nixos-unstable"
+release = "nixos-27.05pre1133805.c555305170f8"
+version = "0.27.0"
+out = "/nix/store/hc2h87qfh3najzd2a21lrljv96yn8hp2-bat-0.27.0"
+exec = "bin/bat"
+bin = ["bat"]
+installed = 2026-12-02T06:24:17Z
