@@ -35,6 +35,9 @@ const ARCH: &str = "x86_64";
 /// Launcher entries are small; icons are kept up to this.
 const MAX_ENTRY: u64 = 256 * 1024;
 const MAX_ICON: u64 = 4 * 1024 * 1024;
+/// Which reader of package files this is: part of the cache's key, raised
+/// whenever the reader learns to find something it missed before.
+const READER: &str = "2";
 /// The largest package file read.
 const MAX_PACKAGE: u64 = 8 * 1024 * 1024 * 1024;
 
@@ -183,9 +186,10 @@ pub fn build_app(
     app.download = pkg.csize;
     app.disk = pkg.isize;
 
+    // (READER: what an older reader found is not what this one would)
     let key = sha256_hex(
         format!(
-            "{}\n{}\n{}",
+            "{READER}\n{}\n{}\n{}",
             pkg.sha256,
             pkg.file,
             e.desktop.as_deref().unwrap_or("")
@@ -364,14 +368,35 @@ struct Files {
 /// Walk a `.pkg.tar.zst` once, keeping launcher entries and app icons.
 fn scan(package: impl Read) -> Result<Files> {
     let mut files = Files::default();
+    // entries that are links (name → the file they point at, as a path in
+    // the package), and launcher entries kept outside usr/share/applications
+    let mut links: BTreeMap<String, String> = BTreeMap::new();
+    let mut elsewhere: BTreeMap<String, String> = BTreeMap::new();
     let reader = zstd::Decoder::new(package).context("not a .pkg.tar.zst")?;
     for entry in tar::Archive::new(reader).entries()? {
         let mut entry = entry?;
+        let path = entry.path()?.to_string_lossy().into_owned();
+        // LibreOffice's launcher entries are links to files it keeps
+        // elsewhere in the package: remembered, and read once the whole
+        // package was seen
+        if entry.header().entry_type().is_symlink()
+            && let Some(name) = entry_name(&path)
+            && let Ok(Some(target)) = entry.link_name()
+        {
+            links.insert(name.to_owned(), within(&path, &target.to_string_lossy()));
+            continue;
+        }
         if !entry.header().entry_type().is_file() {
             continue;
         }
-        let path = entry.path()?.to_string_lossy().into_owned();
         let size = entry.size();
+        if entry_name(&path).is_none() && path.ends_with(".desktop") && size <= MAX_ENTRY {
+            let mut text = String::new();
+            if entry.read_to_string(&mut text).is_ok() {
+                elsewhere.insert(path, text);
+            }
+            continue;
+        }
         if let Some(name) = path.strip_prefix("usr/share/applications/")
             && name.ends_with(".desktop")
             && !name.contains('/')
@@ -387,7 +412,40 @@ fn scan(package: impl Read) -> Result<Files> {
             files.images.insert(path, bytes);
         }
     }
+    for (name, target) in links {
+        if let Some(text) = elsewhere.get(&target) {
+            files.entries.entry(name).or_insert_with(|| text.clone());
+        }
+    }
     Ok(files)
+}
+
+/// `<name>.desktop` for a path right under `usr/share/applications/`.
+fn entry_name(path: &str) -> Option<&str> {
+    path.strip_prefix("usr/share/applications/")
+        .filter(|n| n.ends_with(".desktop") && !n.contains('/'))
+}
+
+/// Where a link at `path` pointing to `target` leads, as a path in the
+/// package (no leading `/`, no `..`).
+fn within(path: &str, target: &str) -> String {
+    let mut parts: Vec<&str> = if target.starts_with('/') {
+        Vec::new()
+    } else {
+        let mut dir: Vec<&str> = path.split('/').collect();
+        dir.pop();
+        dir
+    };
+    for part in target.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            p => parts.push(p),
+        }
+    }
+    parts.join("/")
 }
 
 fn is_app_icon(path: &str) -> bool {
@@ -531,6 +589,46 @@ mod tests {
         let (ext, _) = pick_icon(&files.images, "/usr/share/pixmaps/gimp.svg").expect("abs");
         assert_eq!(ext, "svg");
         assert!(pick_icon(&files.images, "utilities-terminal").is_none());
+        // an entry that is a link to a file elsewhere in the package
+        assert_eq!(
+            within(
+                "usr/share/applications/a.desktop",
+                "../../lib/x/share/xdg/a.desktop"
+            ),
+            "usr/lib/x/share/xdg/a.desktop"
+        );
+        assert_eq!(
+            within("usr/share/applications/a.desktop", "/usr/lib/a.desktop"),
+            "usr/lib/a.desktop"
+        );
+        let mut b = tar::Builder::new(Vec::new());
+        let mut h = tar::Header::new_gnu();
+        h.set_size(entry.len() as u64);
+        h.set_mode(0o644);
+        h.set_cksum();
+        b.append_data(
+            &mut h,
+            "usr/lib/office/share/xdg/startcenter.desktop",
+            &entry[..],
+        )
+        .expect("file");
+        let mut l = tar::Header::new_gnu();
+        l.set_entry_type(tar::EntryType::Symlink);
+        l.set_size(0);
+        l.set_mode(0o777);
+        b.append_link(
+            &mut l,
+            "usr/share/applications/office-startcenter.desktop",
+            "/usr/lib/office/share/xdg/startcenter.desktop",
+        )
+        .expect("link");
+        let linked = zstd::encode_all(b.into_inner().expect("tar").as_slice(), 1).expect("zstd");
+        let files = scan(linked.as_slice()).expect("scan");
+        assert_eq!(
+            files.entries.keys().collect::<Vec<_>>(),
+            ["office-startcenter.desktop"]
+        );
+        assert!(files.entries["office-startcenter.desktop"].contains("Name=GIMP"));
         // only what a launcher shows is an app's entry
         assert!(shown(std::str::from_utf8(entry).expect("utf8")));
         assert!(!shown(

@@ -65,7 +65,7 @@ rename (never half a file), and removed when nothing is in flight:
 ```json
 { "eep_activity": 0, "updated": 1763895000, "apps": [
   { "id": "blender", "name": "Blender",
-    "card": "/home/you/Applications/Blender.eep",
+    "card": "/Applications/Blender.eep",
     "what": "install", "state": "downloading",
     "done": 1048576, "total": 8388608, "download": 2097152, "pid": 1234 } ] }
 ```
