@@ -1,0 +1,11 @@
+eep = 0
+id = "delta"
+name = "delta"
+kind = "cli"
+channel = "nixos-unstable"
+release = "nixos-27.05pre1142255.39b5f66b5e5b"
+version = "0.23.0"
+out = "/nix/store/ka78q00rvgj5xjlqns35dkff822qcw28-delta-0.23.0"
+exec = "bin/delta"
+bin = ["delta"]
+installed = 2026-12-15T12:17:05Z

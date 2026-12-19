@@ -1,0 +1,11 @@
+eep = 0
+id = "yt-dlp"
+name = "yt-dlp"
+kind = "cli"
+channel = "nixos-unstable"
+release = "nixos-27.05pre1142255.39b5f66b5e5b"
+version = "2026.11.23"
+out = "/nix/store/rr4rqba2w7svplvayhbf2d57xdb6zi58-yt-dlp-2026.11.23"
+exec = "bin/yt-dlp"
+bin = ["yt-dlp"]
+installed = 2026-12-15T12:17:05Z

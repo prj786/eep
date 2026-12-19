@@ -1,0 +1,11 @@
+eep = 0
+id = "hyperfine"
+name = "hyperfine"
+kind = "cli"
+channel = "nixos-unstable"
+release = "nixos-27.05pre1142255.39b5f66b5e5b"
+version = "2.0.0"
+out = "/nix/store/3qfzxj2s4d1ff2zia54qrn8ci6zghhfw-hyperfine-2.0.0"
+exec = "bin/hyperfine"
+bin = ["hyperfine"]
+installed = 2026-12-15T12:17:05Z

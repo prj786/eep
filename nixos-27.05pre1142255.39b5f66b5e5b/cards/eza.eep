@@ -1,0 +1,11 @@
+eep = 0
+id = "eza"
+name = "eza"
+kind = "cli"
+channel = "nixos-unstable"
+release = "nixos-27.05pre1142255.39b5f66b5e5b"
+version = "0.23.5"
+out = "/nix/store/id32j4jzcnmn6p07bb4via7029r12m54-eza-0.23.5"
+exec = "bin/eza"
+bin = ["eza"]
+installed = 2026-12-15T12:17:05Z
