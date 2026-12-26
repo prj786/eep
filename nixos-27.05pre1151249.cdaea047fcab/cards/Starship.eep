@@ -1,0 +1,11 @@
+eep = 0
+id = "starship"
+name = "Starship"
+kind = "cli"
+channel = "nixos-unstable"
+release = "nixos-27.05pre1151249.cdaea047fcab"
+version = "1.28.1"
+out = "/nix/store/r2jvjsfvw5hp6ggwm22ydx4jq4kwk8f2-starship-1.28.1"
+exec = "bin/starship"
+bin = ["starship"]
+installed = 2026-12-25T08:58:01Z

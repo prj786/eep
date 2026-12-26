@@ -1,0 +1,11 @@
+eep = 0
+id = "ripgrep"
+name = "ripgrep"
+kind = "cli"
+channel = "nixos-unstable"
+release = "nixos-27.05pre1151249.cdaea047fcab"
+version = "16.0.0"
+out = "/nix/store/c8w7vppsgci9279kvfq3x3qy0lkc6nv7-ripgrep-16.0.0"
+exec = "bin/rg"
+bin = ["rg"]
+installed = 2026-12-25T08:58:01Z

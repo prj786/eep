@@ -1,0 +1,11 @@
+eep = 0
+id = "rpcs3"
+name = "RPCS3"
+kind = "gui"
+source = "appimage"
+url = "https://github.com/RPCS3/rpcs3-binaries-linux/releases/download/build-5a56107830e2331ec1907661adea9be0ec016ac5/rpcs3-v0.0.44-20772-5a561078_linux64.AppImage"
+sha256 = "ac9b944fb2a3ee8100410792a3331752a4d046d5bae6979061e08dac0895c615"
+size = 84011117
+repo = "RPCS3/rpcs3-binaries-linux"
+version = "build-5a56107830e2331ec1907661adea9be0ec016ac5"
+installed = 2026-12-16T10:28:54Z

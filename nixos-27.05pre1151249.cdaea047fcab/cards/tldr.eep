@@ -1,0 +1,11 @@
+eep = 0
+id = "tealdeer"
+name = "tldr"
+kind = "cli"
+channel = "nixos-unstable"
+release = "nixos-27.05pre1151249.cdaea047fcab"
+version = "1.9.1"
+out = "/nix/store/l8h85zx6db3p3xwi36iz4dbzxjk24c3s-tealdeer-1.9.1"
+exec = "bin/tldr"
+bin = ["tldr"]
+installed = 2026-12-25T08:58:01Z

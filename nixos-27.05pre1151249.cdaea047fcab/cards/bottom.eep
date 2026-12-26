@@ -1,0 +1,11 @@
+eep = 0
+id = "bottom"
+name = "bottom"
+kind = "cli"
+channel = "nixos-unstable"
+release = "nixos-27.05pre1151249.cdaea047fcab"
+version = "0.15.0"
+out = "/nix/store/kybryzjj00hx0wa23ja44c4z6x545q4q-bottom-0.15.0"
+exec = "bin/btm"
+bin = ["btm"]
+installed = 2026-12-25T08:58:01Z
