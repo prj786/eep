@@ -38,7 +38,7 @@ is (`$XDG_RUNTIME_DIR/eep/activity.json`), so ewe Files and Komble draw a
 ring. An install that fails for want of a network is tried again by
 itself; one the person said no to (a closed password dialog) is not.
 
-> Status: **0.6.0-beta** (see [PROTOTYPE.md](PROTOTYPE.md)).
+> Status: **0.6.1-beta** (see [PROTOTYPE.md](PROTOTYPE.md)).
 > Tested in the ewe VM and the test container; the `eep` package (below)
 > is opt-in. pacman stays the system's package manager (house rule 10;
 > RFC-010 decides more).

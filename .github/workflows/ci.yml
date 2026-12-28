@@ -16,3 +16,5 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test --all
+      # the units under a real systemd: a burst of cards must not stop them
+      - run: sudo test/refresh-path.sh
