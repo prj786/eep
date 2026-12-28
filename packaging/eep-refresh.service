@@ -4,7 +4,15 @@ Description=eep: rebuild the apps in /Applications that a system upgrade moved o
 # repositories in /Applications is the package's own files, so it moves on
 # with the system, never behind it. It waits for the upgrade to let go of
 # pacman; one app that fails never stops the others.
+#
+# eep-refresh.path starts it too, for every change in /Applications, and those
+# come in bursts: the first login writes a card for each app on the computer.
+# systemd's own limit (five starts in ten seconds) then failed the path unit,
+# and nothing looked at /Applications until the next boot. So: no limit, and
+# a short wait first, which makes one look out of a burst.
+StartLimitIntervalSec=0
 
 [Service]
 Type=oneshot
+ExecStartPre=/usr/bin/sleep 2
 ExecStart=/usr/lib/eep/eep-helper refresh

@@ -1128,3 +1128,20 @@ app and create ability to make epp from there too".
   bare system (21 libraries missing → 17 packages → installed → made, its
   window class and icon), the real Toolbox 3.10 tarball per-user. Not run:
   a real polkit dialog, Toolbox's self-update inside eep's tree.
+
+### 2026-12-28: the watcher survives a burst, 0.6.1-beta
+
+Found in the ewe OS 0.19.2 install pass. The first login writes a card for
+every app on the computer (27 there), each change of `/Applications` started
+`eep-refresh.service`, and systemd's limit of five starts in ten seconds
+failed `eep-refresh.path` (`unit-start-limit-hit`): until the next boot, a
+folder deleted by hand kept its links in `/usr`.
+
+- **`eep-refresh.service`**: `StartLimitIntervalSec=0`, and a two-second
+  wait before it looks, so a burst is one or two looks. The pacman hook starts
+  the same unit without waiting for it.
+- **Tested**: `test/refresh-path.sh`, new, in CI: the two units under a real
+  systemd, with a name and a folder of their own. 27 cards: 0.6.0's units fail,
+  these look twice and still notice a change afterwards.
+- Gotcha: 61. **A path unit fails with the service it starts**: any unit a
+  `.path` starts on a folder others write to needs its start limit lifted.
