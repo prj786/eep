@@ -18,7 +18,7 @@ way (fields below).
 | drops a card or an `.AppImage` into `/Applications` (from Downloads, the website) | `eep watch` installs it — a password dialog comes — and says how far it is (see "While an app installs"). The dropped file becomes the app's folder |
 | closes the password dialog | nothing is installed and the file stays. eep does not ask again by itself: a click on it, or `eep add <file>`, does |
 | double-clicks an app in `/Applications` | it starts (`eep open <file or folder>`) |
-| double-clicks a card anywhere else | the installer shows the app's icon and name over an **Install** button (`eep open --ask <file>` hands the card to ewe Files); Install is `eep add <file>` |
+| double-clicks a card anywhere else | the installer shows the app's icon and name over an **Install** button (`eep open --ask <file>` hands the card to Files); Install is `eep add <file>` |
 | deletes an app's folder | a user can't: it is root's. **Delete on an app is `eep remove <id>`** (a password dialog): the folder goes, and its links in the system, and the libraries nothing else needs |
 | moves the card FILE of a found app to Trash / restores it | the app leaves the launcher at once / comes back (it is hidden, never uninstalled) |
 | renames it | nothing: the `id` inside counts |
@@ -124,7 +124,7 @@ is a found app like any other: `eep available` says `"by": "pacman"` for
 it, and only pacman or Komble's own package page removes it.
 
 An entry marked `X-Eep-Skip=true` is never found: another ewe app writes,
-updates and deletes it itself (ewe Mobile's phone apps,
+updates and deletes it itself (Mobile's phone apps,
 `ewe-mobile-app-<package>.desktop`), so it shows in the launcher without a
 card.
 
@@ -264,6 +264,13 @@ and removing the card takes those entries with it. A Toolbox that is on the
 computer already another way (pacman's `jetbrains-toolbox`) is left alone:
 `eep add` says so.
 
+### ewe's own apps and their old names
+
+ewe's apps dropped "ewe" from their names on 2026-12-30 (`ewe Files` is
+`Files`). A found app's card called `ewe <name>` whose package now says
+`<name>` follows at the next look: name, icon and file (`ewe Files.eep` →
+`Files.eep`). A card with a name of your own, or a file you renamed, keeps it.
+
 ### The IDEs Toolbox installs
 
 They are found apps (`source = "system"`), with what Toolbox's own state
@@ -299,7 +306,7 @@ a card yourself — let eep do it (`eep install <id>` writes one).
 | install / uninstall, whichever way the app comes | `eep install <id>` · `eep remove <id>` (a `sys-` id: show / hide) |
 | updates (badge: `--count`) | `eep updates` · `eep updates --count` · `eep update [ids…]`. `eep updates` also lists `moved`: apps installed one way that eep now offers another way (`installed_from`, `offered_from`) — they keep working but get no more updates; say so, and offer "remove, then install" |
 | installed apps | `eep list` (eep's) · `eep list --all` (every card) |
-| open a card | `eep open <file>` (becomes the app; installs it first if needed). `--ask`: when it is not installed, the installer (ewe Files, or `$EEP_INSTALLER`) shows it instead |
+| open a card | `eep open <file>` (becomes the app; installs it first if needed). `--ask`: when it is not installed, the installer (Files, or `$EEP_INSTALLER`) shows it instead |
 | what a card file is, before installing | `eep card <file>` → `installed` (the card holding this app in Applications), `ready`, `inside`, `download` + `pieces` (what an install would fetch now); for a pacman app that is not here, `installable` |
 | install an `.AppImage` file | `eep add <file.AppImage>`: it becomes a card in `/Applications` (`{"ok":true,"id","card"}`); the file goes |
 | make an app of an archive | `eep add <archive> [--program <path>]` (eep 0.6): see "Apps made from archives" for its answers; the archive goes to the Trash |

@@ -1,4 +1,4 @@
-//! What eep is fetching right now, for whoever shows it (ewe Files'
+//! What eep is fetching right now, for whoever shows it (Files'
 //! Applications, a store): one small JSON file,
 //! `$XDG_RUNTIME_DIR/eep/activity.json` (docs/CARD.md, "While an app
 //! installs").

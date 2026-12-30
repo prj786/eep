@@ -197,7 +197,7 @@ fn look(text: &str, dirs: &Dirs) -> Look {
         return Look::NotApp;
     }
     let yes = |k: &str| get(k).is_some_and(|v| v.eq_ignore_ascii_case("true"));
-    // Entries another ewe app writes and owns (ewe Mobile's phone apps,
+    // Entries another ewe app writes and owns (Mobile's phone apps,
     // `X-Ewe-Mobile-App`): shown in the launcher, but no card — the card's
     // Trash would hide an entry its owner rewrites and deletes by itself.
     if yes(SKIP) {
@@ -456,6 +456,7 @@ pub fn pass_with(p: &Paths, dirs: &Dirs, find: bool, owners: &Owners) -> Result<
                     }
                     if let Some(f) = card {
                         follow_toolbox(p, f, &path, &tools)?;
+                        follow_ewe(p, dirs, f, &path)?;
                     }
                 } else if listing.sure {
                     hide(p, dirs, &id, &rec.entry, &path)?;
@@ -599,6 +600,52 @@ fn follow_toolbox(
         if file != f.file {
             drop_card(&f.file)?;
         }
+    }
+    Ok(())
+}
+
+/// ewe's own apps dropped "ewe" from their names on 2026-12-30 (`ewe Files`
+/// became `Files`): their cards follow, name, icon and file. Only that
+/// change is followed: a card someone gave another name keeps it, and a file
+/// someone renamed stays where it is. The new file is written before the old
+/// one goes, as above, and only by the card's owner: another user could not
+/// take the old one out of the sticky folder, and would write a new one at
+/// every pass.
+fn follow_ewe(p: &Paths, dirs: &Dirs, f: &cards::Found, entry: &Path) -> Result<()> {
+    use std::os::unix::fs::MetadataExt;
+    let c = &f.card;
+    let Some(plain) = c.name.strip_prefix("ewe ") else {
+        return Ok(());
+    };
+    if f.bundle || c.from.as_deref() != Some("pacman") {
+        return Ok(());
+    }
+    let Some(text) = read(entry) else {
+        return Ok(());
+    };
+    if desktop::get(&text, "Desktop Entry", "Name").as_deref() != Some(plain)
+        || std::fs::metadata(&f.file).map_or(true, |m| m.uid() != p.me)
+    {
+        return Ok(());
+    }
+    let mut new = Card {
+        name: plain.to_owned(),
+        ..c.clone()
+    };
+    if let Some(icon) = desktop::get(&text, "Desktop Entry", "Icon")
+        && let Some((file, bytes)) = IconFinder::new(dirs).find(&icon)
+    {
+        new.embed_icon(&file, &bytes);
+    }
+    let named_by_eep = f.file.file_name().is_some_and(|n| *n == *c.file_name());
+    let file = if named_by_eep {
+        cards::free_name(p, &new)?
+    } else {
+        f.file.clone()
+    };
+    cards::save(p, &new, Some(&file))?;
+    if file != f.file {
+        drop_card(&f.file)?;
     }
     Ok(())
 }
