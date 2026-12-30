@@ -114,7 +114,7 @@ enum Cmd {
     /// Open a card (double-click): start its app, installing it first if needed.
     Open {
         file: std::path::PathBuf,
-        /// Not installed yet: let the installer (ewe Files) show the app
+        /// Not installed yet: let the installer (Files) show the app
         /// and its Install button instead of installing right away.
         #[arg(long)]
         ask: bool,

@@ -775,7 +775,7 @@ name = "Solaar"
 [ewe-web]
 source = "appimage"
 repo = "prj786/ewe-web"
-name = "ewe Web"
+name = "Web"
 
 [zen-browser]
 source = "appimage"

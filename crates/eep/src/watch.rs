@@ -295,7 +295,7 @@ pub fn open(ctx: &Ctx, file: &Path, ask: bool) -> Result<Value> {
         && !card.is_system()
         && let Some(ui) = installer()
     {
-        // The installer (ewe Files) shows the app, its Install button and
+        // The installer (Files) shows the app, its Install button and
         // how far the install is. It takes over; nothing is installed here.
         use std::os::unix::process::CommandExt;
         let mut arg = std::ffi::OsString::from("--install=");
@@ -362,7 +362,7 @@ pub fn open(ctx: &Ctx, file: &Path, ask: bool) -> Result<Value> {
 }
 
 /// The app that shows a card before it is installed — its icon and name,
-/// the Install button, the progress: ewe Files. `EEP_INSTALLER` names
+/// the Install button, the progress: Files. `EEP_INSTALLER` names
 /// another one, or none when it is empty (then a click installs at once).
 fn installer() -> Option<PathBuf> {
     let name = std::env::var_os("EEP_INSTALLER").unwrap_or_else(|| "ewe-files-app".into());

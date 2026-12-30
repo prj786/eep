@@ -1129,6 +1129,19 @@ app and create ability to make epp from there too".
   window class and icon), the real Toolbox 3.10 tarball per-user. Not run:
   a real polkit dialog, Toolbox's self-update inside eep's tree.
 
+### 2026-12-30: ewe's apps drop "ewe" from their cards, 0.7.0-beta
+
+ewe 0.59 calls its apps by their plain names (Settings, Sync, Files, Web). A
+card keeps the name it was made with, so on a computer that updates, every one
+of them would have stayed "ewe Settings.eep" beside an app called Settings.
+
+- **`follow_ewe`** (`crates/eep/src/system/mod.rs`): a `sys-` card named
+  `ewe X` whose launcher entry now says `X` takes the entry's name and icon,
+  and its file is renamed. Only the card's owner does it, and only for that
+  one change: a name the person gave, or a file they renamed, stays.
+- **Tested**: `ewes_apps_drop_ewe_from_their_cards`; the rule is in
+  `docs/CARD.md`.
+
 ### 2026-12-28: the watcher survives a burst, 0.6.1-beta
 
 Found in the ewe OS 0.19.2 install pass. The first login writes a card for

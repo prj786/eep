@@ -91,7 +91,7 @@ fn finds_hides_shows_and_forgets() {
     std::fs::write(t.dirs.system[0].join("helper.desktop"), helper).expect("write");
     let gone = entry("Broken", "TryExec=/nonexistent/AppRun\n");
     std::fs::write(t.dirs.system[0].join("broken.desktop"), gone).expect("write");
-    // another app's entry (ewe Mobile's phone apps): shown, never a card
+    // another app's entry (Mobile's phone apps): shown, never a card
     let phone = entry("WhatsApp", "X-Eep-Skip=true\n");
     std::fs::write(
         t.dirs.user.join("ewe-mobile-app-com.whatsapp.desktop"),
@@ -397,6 +397,73 @@ fn a_card_found_before_toolbox_was_known_is_renamed_never_hidden() {
     assert!(t.p.apps.join("RustRover.eep").is_file());
     assert_eq!(shown(&t), vec!["jetbrains-rustrover-207232cb.desktop"]);
     assert!(run(&t, &no_owners).is_empty(), "and stays");
+}
+
+#[test]
+fn ewes_apps_drop_ewe_from_their_cards() {
+    let t = setup("ewe-names");
+    let icon = t.dirs.icons[0].join("hicolor/scalable/apps/app.svg");
+    std::fs::create_dir_all(icon.parent().expect("dir")).expect("mkdir");
+    std::fs::write(&icon, "<svg/>").expect("icon");
+    let file = |id: &str| t.dirs.system[0].join(format!("ewe-{id}.desktop"));
+    for (id, name) in [
+        ("files", "ewe Files"),
+        ("sync", "ewe Sync"),
+        ("safe", "ewe Safe"),
+        ("web", "ewe Web"),
+    ] {
+        std::fs::write(file(id), entry(name, "")).expect("write");
+    }
+    assert_eq!(run(&t, &owners).found.len(), 4);
+    let apps = &t.p.apps;
+    // someone renamed one file, and gave another card a name of their own
+    std::fs::rename(apps.join("ewe Sync.eep"), apps.join("Cloud.eep")).expect("mv");
+    let own = std::fs::read_to_string(apps.join("ewe Safe.eep")).expect("card");
+    std::fs::write(apps.join("ewe Safe.eep"), own.replace("ewe Safe", "Vault")).expect("name");
+    // the update: plain names and a new icon; ewe Web's is not here yet
+    std::fs::write(&icon, "<svg id=\"new\"/>").expect("icon");
+    for (id, name) in [("files", "Files"), ("sync", "Sync"), ("safe", "Safe")] {
+        std::fs::write(file(id), entry(name, "")).expect("write");
+    }
+    let old = cards_of(&t)
+        .into_iter()
+        .find(|c| c.id == "sys-ewe-files")
+        .expect("card");
+    let r = run(&t, &owners);
+    assert!(r.is_empty(), "nothing hidden, gone or found: {r:?}");
+    let mut names: Vec<(String, String)> = cards::all(&t.p)
+        .0
+        .into_iter()
+        .map(|f| {
+            (
+                f.file
+                    .file_name()
+                    .expect("name")
+                    .to_string_lossy()
+                    .into_owned(),
+                f.card.name,
+            )
+        })
+        .collect();
+    names.sort();
+    let want = [
+        ("Cloud.eep", "Sync"),
+        ("Files.eep", "Files"),
+        ("ewe Safe.eep", "Vault"),
+        ("ewe Web.eep", "ewe Web"),
+    ];
+    assert_eq!(names, want.map(|(f, n)| (f.to_owned(), n.to_owned())));
+    let new = cards_of(&t)
+        .into_iter()
+        .find(|c| c.id == "sys-ewe-files")
+        .expect("card");
+    assert_ne!(new.icon_data, old.icon_data, "the new icon");
+    assert_eq!((new.package, new.installed), (old.package, old.installed));
+    assert_eq!(shown(&t).len(), 4, "every app is still in the launcher");
+    assert!(
+        run(&t, &owners).is_empty() && cards_of(&t).len() == 4,
+        "and stays"
+    );
 }
 
 #[test]
