@@ -1,0 +1,11 @@
+eep = 0
+id = "btop"
+name = "btop"
+kind = "cli"
+channel = "nixos-unstable"
+release = "nixos-27.05pre1156132.11059ad89cac"
+version = "1.4.8"
+out = "/nix/store/gz4ywpajv3aqvq93zylnkydaqf064np8-btop-1.4.8"
+exec = "bin/btop"
+bin = ["btop"]
+installed = 2027-01-01T16:29:57Z

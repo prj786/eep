@@ -1,0 +1,11 @@
+eep = 0
+id = "yazi"
+name = "Yazi"
+kind = "cli"
+channel = "nixos-unstable"
+release = "nixos-27.05pre1156132.11059ad89cac"
+version = "26.9.1"
+out = "/nix/store/z1789mxr4f709jwaclxw9da04fn7gqqy-yazi-26.9.1"
+exec = "bin/yazi"
+bin = ["yazi"]
+installed = 2027-01-01T16:29:57Z

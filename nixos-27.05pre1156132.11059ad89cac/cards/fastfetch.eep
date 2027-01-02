@@ -1,0 +1,11 @@
+eep = 0
+id = "fastfetch"
+name = "fastfetch"
+kind = "cli"
+channel = "nixos-unstable"
+release = "nixos-27.05pre1156132.11059ad89cac"
+version = "2.73.1"
+out = "/nix/store/w9hpkaikg4gmacbv775z2c4xxkjvzzd6-fastfetch-2.73.1"
+exec = "bin/fastfetch"
+bin = ["fastfetch"]
+installed = 2027-01-01T16:29:57Z

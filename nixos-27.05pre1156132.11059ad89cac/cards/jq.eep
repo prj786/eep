@@ -1,0 +1,11 @@
+eep = 0
+id = "jq"
+name = "jq"
+kind = "cli"
+channel = "nixos-unstable"
+release = "nixos-27.05pre1156132.11059ad89cac"
+version = "1.8.2"
+out = "/nix/store/wafp2pl3bhdb3mj1px00ccnwasfxmr8q-jq-1.8.2-bin"
+exec = "bin/jq"
+bin = ["jq"]
+installed = 2027-01-01T16:29:57Z

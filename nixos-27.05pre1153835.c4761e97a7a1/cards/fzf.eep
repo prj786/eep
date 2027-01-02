@@ -1,0 +1,11 @@
+eep = 0
+id = "fzf"
+name = "fzf"
+kind = "cli"
+channel = "nixos-unstable"
+release = "nixos-27.05pre1153835.c4761e97a7a1"
+version = "0.77.0"
+out = "/nix/store/j9zzr14xq4xql7abvh52k2mbw4hxpcvz-fzf-0.77.0"
+exec = "bin/fzf"
+bin = ["fzf"]
+installed = 2026-12-29T10:44:05Z

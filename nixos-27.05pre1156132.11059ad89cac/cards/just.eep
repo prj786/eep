@@ -1,0 +1,11 @@
+eep = 0
+id = "just"
+name = "just"
+kind = "cli"
+channel = "nixos-unstable"
+release = "nixos-27.05pre1156132.11059ad89cac"
+version = "1.60.0"
+out = "/nix/store/xmmvmndqqj90lvlmhxsjwsrra6pz8qcz-just-1.60.0"
+exec = "bin/just"
+bin = ["just"]
+installed = 2027-01-01T16:29:57Z

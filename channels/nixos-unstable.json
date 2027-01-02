@@ -1,0 +1,12 @@
+{
+  "eep_channel": 0,
+  "channel": "nixos-unstable",
+  "release": "nixos-27.05pre1156132.11059ad89cac",
+  "released": "2027-01-01T16:29:57Z",
+  "index": "nixos-27.05pre1156132.11059ad89cac/index.v0.json.zst",
+  "sha256": "d15d557e83d5d5736aa19b6a0560d8354203e55e0f5fdab13412d2cc9bc0387f",
+  "full": {
+    "index": "nixos-27.05pre1156132.11059ad89cac/index.json.zst",
+    "sha256": "d711c1e33b04a3f4bc978558bd83b8ca99542c80cd086aafe29054e7fb1dc3a9"
+  }
+}

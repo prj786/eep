@@ -1,0 +1,11 @@
+eep = 0
+id = "dust"
+name = "dust"
+kind = "cli"
+channel = "nixos-unstable"
+release = "nixos-27.05pre1153835.c4761e97a7a1"
+version = "1.2.8"
+out = "/nix/store/nvy9ib008cyy71z2fcmpkl0zkh24kbg7-du-dust-1.2.8"
+exec = "bin/dust"
+bin = ["dust"]
+installed = 2026-12-29T10:44:05Z
